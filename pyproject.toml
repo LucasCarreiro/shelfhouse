@@ -1,0 +1,64 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "shelfhouse"
+description = "A retail warehouse on DuckDB, graded against an answer key"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Lucas Carreiro" }]
+requires-python = ">=3.11"
+dependencies = ["duckdb>=2.0.1,<3"]
+dynamic = ["version"]
+classifiers = [
+    "Environment :: Console",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: SQL",
+    "Topic :: Database",
+    "Typing :: Typed",
+]
+
+[project.optional-dependencies]
+dev = [
+    "mypy~=2.5.0",
+    "pytest~=9.2",
+    "ruff~=0.17.8",
+    "sqlfluff~=4.6.1",
+]
+
+[project.scripts]
+shelfhouse = "shelfhouse.cli:main"
+
+[project.urls]
+Repository = "https://github.com/LucasCarreiro/shelfhouse"
+
+[tool.hatch.version]
+path = "src/shelfhouse/__init__.py"
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "tests", "docs", "CHANGELOG.md"]
+
+[tool.pytest.ini_options]
+addopts = "--strict-config --strict-markers"
+testpaths = ["tests"]
+filterwarnings = ["error"]
+
+[tool.mypy]
+strict = true
+files = ["src", "tests"]
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["A", "B", "C4", "DTZ", "E", "F", "I", "N", "PIE", "PL", "PT", "PTH", "RET", "RUF", "SIM", "UP", "W"]
+ignore = ["PLR0913", "PLR2004", "DTZ001", "DTZ005", "DTZ011", "PT011", "SIM905"]
+
+[tool.sqlfluff.core]
+dialect = "duckdb"
+templater = "raw"
+max_line_length = 100
+exclude_rules = ["AM04", "RF03", "RF04", "ST06", "ST08"]
