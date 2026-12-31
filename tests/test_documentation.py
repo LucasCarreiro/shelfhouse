@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from shelfhouse.generator import Defect
-from shelfhouse.warehouse import SQL, read_queries
+from shelfhouse.models import SQL, read_queries
 
 ROOT = Path(__file__).parent.parent
 PAGES = (ROOT / "README.md", *sorted((ROOT / "docs").glob("*.md")))

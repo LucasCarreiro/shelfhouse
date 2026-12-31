@@ -18,7 +18,7 @@ shelfhouse makes that question answerable. The deliveries are synthetic, so the 
 
 ### Grading
 
-**1. The key has the sales, and the defects too.** With only a list of defects, a warehouse could recognize all of them and still load a wrong price. With only the sales, a right total could hide two mistakes that cancel each other. `grade` compares every column of every line, and then every finding in both directions: planted and missed, or reported and never planted.
+**1. The key has the sales, the history and the defects.** With only a list of defects, a warehouse could recognize all of them and still load a wrong price. With only the sales, a right total could hide two mistakes that cancel each other. `grade` compares every column of every line, with the version of the customer and of the price that was valid on that day, then every version, and then every finding in both directions: planted and missed, or reported and never planted.
 
 **2. The generator and the warehouse share nothing.** The build does not open the key (a test builds without it), and the names of the defects are written separately on the two sides. If they shared code, a mistake in it would cancel itself.
 
@@ -32,7 +32,7 @@ shelfhouse makes that question answerable. The deliveries are synthetic, so the 
 
 **6. Each line has exactly one outcome.** `staging.till_lines` and `staging.order_lines` keep all delivered lines, including repetitions, training receipts and files that were replaced. The filter comes later, in `core`, by the column `outcome`. The usual `where` in the first query is shorter, but then nobody can answer "where did this receipt go?".
 
-**7. An unknown product is still a sale.** An inner join with the register would drop 2,698 lines of the default data, worth 473,868.17, and the total would be wrong without an error. They stay, with a flag.
+**7. An unknown product is still a sale.** An inner join with the register would drop 2,711 lines of the default data, worth 470,530.80, and the total would be wrong without an error. They stay, with a flag.
 
 **8. The last version of an order is the last one sent.** An event can arrive after a newer one. Taking the last that arrived would bring cancelled orders back.
 
@@ -40,17 +40,47 @@ shelfhouse makes that question answerable. The deliveries are synthetic, so the 
 
 **9. The raw layer is text, line by line.** Dates and numbers are not converted while the file is read, because a conversion that fails there loses the original. The header is loaded as a row too, so `row_number` is the number of the line in a text editor, and a check compares the header of each file with the expected columns.
 
-**10. One query for each file, and a small runner.** [dbt](https://docs.getdbt.com/) does this and much more, and it is what I would use with a team. Here the runner has about 150 lines, its only dependency is DuckDB, and the models are plain `SELECT`s that could move to dbt by changing the names of the tables to `ref()`. The order of the models comes from DuckDB's own parser (`json_serialize_sql`), so there is no list to maintain and no regular expression over SQL.
+**10. One query for each file, and a small runner.** [dbt](https://docs.getdbt.com/) does this and much more, and it is what I would use with a team. Here the runner is a few small modules, its only dependency is DuckDB, and the models are plain `SELECT`s that could move to dbt by changing the names of the tables to `ref()`. The order of the models comes from DuckDB's own parser (`json_serialize_sql`), so there is no list to maintain and no regular expression over SQL.
 
-**11. One transaction.** The tables are created, the checks run, and only then the build is committed. A build that dies in the middle leaves no half-loaded tables, and a failed check leaves the version of yesterday. The cost is that the tables of a failed build cannot be examined. The message shows the first five rows that broke the check.
+**11. One transaction.** The new rows are prepared in memory. Then the old ones are deleted, the new ones inserted, the list of loaded files updated and the checks run, and only then the load is committed. A load that dies in the middle leaves no half-loaded tables, and a failed check leaves the version of yesterday. The cost is that the tables of a failed load cannot be examined. The message shows the first five rows that broke the check.
 
 **12. The tills check their own files.** The last row of each till file has the sum of the day. After all repairs, the lines loaded from a file have to give that sum to the cent, unless one was rejected. This needs no answer key, so it would work with real files.
 
+### History
+
+**13. A version starts when something that matters changed.** The ERP sends the whole register every night and never says what is different. The column `changed_on` looks like the answer, but it is the date of the last time someone saved the record. In the two years there are 344 edits of customers, and only 185 changed the rep, the kind or the status. The others typed `HOTEL` for `Hotel`, or corrected the name. So each night is compared with the one before, after the cleaning, and only in the columns that a report would group by.
+
+**14. `changed_on` gives the day, not the change.** When a register is cut, the change is only seen on the next night, one day late. If `changed_on` falls between the two registers, it is the right day. If it does not, it proves nothing, and the version starts on the night that shows it.
+
+**15. Absent is not the same as gone.** A register with 200 of its 338 customers would close 138 of them. The last row says how many there should be, and a register that disagrees with it is ignored. A customer that is missing from a complete register did leave: the version ends that night, and coming back starts another.
+
+**16. The name is corrected everywhere, the rep is not.** The usual name for this is a dimension of type 2 with some columns of type 1. If a name was wrong, it was wrong in the past too, and two names for the same customer would split the reports. A sale made by Bento stays with Bento.
+
+**17. Keys can be read and calculated.** `C00042@2025-03-04` is the customer and the day on which the version starts. A sequence number would be smaller, but it depends on the order of the loads, and then two warehouses with the same files would have different sales. A hash would not have this problem, but nobody can read it.
+
+**18. Unknown is a row, not a null.** A sale without a customer points to `walk-in`, and a code that is not in the register points to `unregistered`. With nulls, the first inner join would drop most of what the tills sold. The code that was written stays in the sale, so it can find its customer later.
+
+### Loading
+
+**19. The thing that is replaced is a unit.** The common way to load a day is to add the rows with a date after the last load. With these files it goes wrong in both directions: orders that arrive late are never added, and orders cancelled after the invoice are never removed. In the two years, 294 of the 730 daily loads had to change older days, up to 10 days back, and adding only the rows of each day would end with 749 lines and 529,466.26 less than the right result.
+
+A window that loads the last few days again needs someone to choose how many days. Here the file says what changed: a till file belongs to a store and a day, an event to an order, a register to a night. Everything ever delivered about those units is built again, and nothing else. It works because every rule for tills and orders looks at one unit at a time. A repeated event is searched inside its order and a repeated line inside its file, never in the whole table.
+
+**20. The queries do not know that the load is incremental.** In dbt, an incremental model has a [filter that only applies in incremental runs](https://docs.getdbt.com/docs/build/incremental-models), so there are two versions of the logic to keep equal. Here the queries always read `raw.till_rows` or `staging.till_lines`. What changes is where those names lead. The load opens two databases in memory: in `fresh` the tables only have the units that changed, and in `whole` they have everything, as it will be after the load. A query whose result has the column `load_unit` is run in `fresh`, and its rows replace the ones of the same units. The others, such as the dimensions, are run in `whole` and replaced entirely. The first load is the same thing with every unit new.
+
+**21. The history is calculated again in each load.** [dbt snapshots](https://docs.getdbt.com/docs/build/snapshots) and `MERGE` keep the history by adding to the last version, so a night that was missed is lost and the table cannot be built again from its sources. Here the registers of all nights are in `staging`, and calculating every version again takes a fraction of a second. A register that arrives a week late falls into its place.
+
+**22. The check finds the work.** A new version of a customer can change sales that were loaded long ago. `sales_use_the_version_of_their_day` is a check: it lists the sales whose key is not the one of the version valid on that day. Before the load it runs with the old sales and the new dimensions, and the sales it lists are the ones to build again. After the load it runs with the other checks and has to list none. There is one definition of what is right.
+
+**23. A file is its name and its content.** The date of a file changes when it is copied, and the name alone would miss a file that was corrected and sent again. The hash of 9,025 files takes 0.16 seconds. The list of loaded files is in the same transaction as the rows, so a load cannot be recorded without its data, or the other way around.
+
+**24. The queries are an input too.** If a rule changes, the units already loaded were built with the old rule, and a new load would mix the two. The hash of all queries is stored with each load. When it is different, everything is loaded again. This needs all the files, so if one of them left the folder the load is refused, and the warehouse stays as it was.
+
 ### Generating
 
-**13. A random stream for each thing.** The sales of store S01 on 4 March come from a generator seeded with exactly that: the seed, the store and the day. Adding a month to the period does not change the files already delivered, and planting more defects does not change what was sold. One stream for the whole program would be simpler, and any change would shuffle everything after it.
+**25. A random stream for each thing.** The sales of store S01 on 4 March come from a generator seeded with exactly that: the seed, the store and the day. Adding a month to the period does not change the files already delivered, and planting more defects does not change what was sold. One stream for the whole program would be simpler, and any change would shuffle everything after it.
 
-**14. The same bytes everywhere.** Amounts are integers in cents, and the random choices only use `random()`, sums and products, because functions such as `log` can differ in the last digit between systems. A test compares the hash of one week of files.
+**26. The same bytes everywhere.** Amounts are integers in cents, and the random choices only use `random()`, sums and products, because functions such as `log` can differ in the last digit between systems. A test compares the hash of fifty days of files.
 
 ## What the key found
 
@@ -62,6 +92,5 @@ Without the key those lines would have stayed among the rejected ones, with the 
 
 ## Next
 
-- Dimensions with their history: a customer that changed rep has to count for the old one in the old sales.
-- Loading only what is new. Late events make this harder than looking at the date of the last load.
-- Stock and targets, and the tables that answer questions about them.
+- Targets and stock, and the tables that answer questions about them: coverage of customers, target against result, ABC curve, RFM and cohorts.
+- A dictionary of the data and the lineage of each column, generated from the queries.

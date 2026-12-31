@@ -37,13 +37,26 @@ T;;;;;;;;;1;;;34,90
 
 ## ERP registers
 
-`erp/stores.csv`, `products.csv`, `reps.csv` and `customers.csv`: UTF-8 with commas. Categories, regions and kinds of customer were typed by hand, with stray spaces and capitals.
+`erp/2025-03/customers_2025-03-04.csv`, and the same for `stores`, `products` and `reps`: the whole register as it was that night, in UTF-8 with commas.
+
+```
+code,name,kind,rep,status,since,changed_on
+C00001,Indigo Point Hotel,Hotel,R05,active,2023-09-06,2023-09-06
+C00002,Lantern Court Hotel,Hotel,R02,active,2020-02-11,2020-02-11
+TOTAL,2
+```
+
+- The last row, `TOTAL`, has the number of rows before it.
+- Nothing says what changed. The only way to know is to compare a night with the one before.
+- `changed_on` is the last day on which someone saved the record. Almost half of those edits change nothing: the same kind of customer typed as ` HOTEL`, for example.
+- Customers change rep, kind, status and name. List prices go up 4% on 1 March.
+- Categories, regions and kinds of customer were typed by hand, with stray spaces and capitals.
 
 ## Answer key
 
-`key/sales.csv` has every line sold, with the right values, including the ones that no delivery lets anyone recover. `key/defects.csv` has each defect with its file, document and line. Only `shelfhouse grade` opens them.
+`key/sales.csv` has every line sold, with the right values, including the ones that no delivery lets anyone recover. `key/customers.csv` and `key/products.csv` have the history of the registers. `key/defects.csv` has each defect with its file, document and line. Only `shelfhouse grade` opens them.
 
-Events that arrive after the last day of the period are not in the files, so the key does not count them either.
+The key has what the files of the period can tell. An event that arrives after the last day is not in it, and neither is a change that no complete register shows.
 
 ## Defects
 
@@ -71,12 +84,19 @@ Events that arrive after the last day of the period are not in the files, so the
 | `late_event` | An event arrives up to six days later, sometimes after a newer version of the order | `sent_at` | The version sent last wins, whatever the order of arrival |
 | `decimal_comma` | One version of the app writes `"79,90"` where the others write `79.9` | The comma | Read as a number |
 
-### Both
+### Registers
+
+| Defect | What it looks like | Evidence | Result |
+| --- | --- | --- | --- |
+| `cut_register` | The file ends anywhere, so customers seem to be gone | The `TOTAL` row is missing or its count is different | The register of that night is ignored. The next one shows what changed, and `changed_on` has the right day |
+| `late_registration` | A customer appears in the register up to 15 days after the first purchase | `since` is before the day in `changed_on` | The first version starts on `since`, and the sales already loaded find it |
+
+### Both tills and orders
 
 | Defect | What it looks like | Evidence | Result |
 | --- | --- | --- | --- |
 | `customer_code_format` | `c00042`, `C-00042`, `42` | The digits | One spelling, `C00042` |
-| `unknown_product` | A product that is not in the register | The money was paid | Loaded, with the flag |
-| `unknown_customer` | An order for a customer that is not in the register | The money was paid | Loaded, with the flag |
+| `unknown_product` | A product that is not in the register | The money was paid | Loaded with the flag, and the key `unregistered` |
+| `unknown_customer` | A customer that is not in the register | The money was paid | Loaded with the flag, and the key `unregistered` |
 
-Lines can also be rejected for `wrong_total`, `missing_product`, `unreadable_receipt`, `missing_date` and `unknown_status`. The generator does not write such lines, but the tests do.
+Lines can also be rejected for `wrong_total`, `missing_product`, `unreadable_receipt`, `missing_date`, `missing_number` and `unknown_status`. The generator does not write such lines, but the tests do.

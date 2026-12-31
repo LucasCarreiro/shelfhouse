@@ -38,7 +38,7 @@ Repository = "https://github.com/LucasCarreiro/shelfhouse"
 path = "src/shelfhouse/__init__.py"
 
 [tool.hatch.build.targets.sdist]
-include = ["src", "tests", "docs", "CHANGELOG.md"]
+include = ["src", "tests", "scripts", "docs", "CHANGELOG.md"]
 
 [tool.pytest.ini_options]
 addopts = "--strict-config --strict-markers"
@@ -47,11 +47,11 @@ filterwarnings = ["error"]
 
 [tool.mypy]
 strict = true
-files = ["src", "tests"]
+files = ["src", "tests", "scripts"]
 
 [tool.ruff]
 line-length = 100
-src = ["src", "tests"]
+src = ["src", "tests", "scripts"]
 
 [tool.ruff.lint]
 select = ["A", "B", "C4", "DTZ", "E", "F", "I", "N", "PIE", "PL", "PT", "PTH", "RET", "RUF", "SIM", "UP", "W"]
