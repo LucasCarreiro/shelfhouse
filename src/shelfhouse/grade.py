@@ -5,16 +5,23 @@ from typing import Any
 
 import duckdb
 
-from shelfhouse.warehouse import SQL
+from shelfhouse.models import SQL
+from shelfhouse.warehouse import open_warehouse
+
+KEY_TABLES = ("sales", "customers", "products", "defects")
 
 
 class MissingKeyError(Exception):
     pass
 
 
+class MissingWarehouseError(Exception):
+    pass
+
+
 @dataclass(frozen=True, slots=True)
-class SalesGrade:
-    channel: str
+class RowsGrade:
+    part: str
     expected: int
     loaded: int
     missing: int
@@ -50,37 +57,37 @@ class Amounts:
 
 @dataclass(frozen=True, slots=True)
 class Grade:
-    sales: tuple[SalesGrade, ...]
+    sales: tuple[RowsGrade, ...]
+    versions: tuple[RowsGrade, ...]
     amounts: Amounts
     defects: tuple[DefectGrade, ...]
 
     @property
     def is_perfect(self) -> bool:
-        return all(sales.is_perfect for sales in self.sales) and all(
+        rows = [*self.sales, *self.versions]
+        return all(row.is_perfect for row in rows) and all(
             defect.is_perfect for defect in self.defects
         )
 
 
 def grade(database: Path, deliveries: Path) -> Grade:
     key = deliveries / "key"
-    for table in ("sales", "defects"):
+    for table in KEY_TABLES:
         if not (key / f"{table}.csv").is_file():
             raise MissingKeyError(f"there is no answer key in {key}")
-    with duckdb.connect() as connection:
+    if not database.is_file():
+        raise MissingWarehouseError(f"there is no warehouse in {database}")
+    with open_warehouse(database, read_only=True) as connection:
         connection.execute("set variable key = $1", [key.as_posix()])
         connection.execute("create schema key")
-        connection.execute(f"attach '{quoted(database)}' as warehouse (read_only)")
-        for table in ("sales", "defects"):
+        for table in KEY_TABLES:
             connection.execute(f"create table key.{table} as {read(f'key_{table}')}")
         return Grade(
-            sales=tuple(SalesGrade(*row) for row in rows_of(connection, "sales")),
+            sales=tuple(RowsGrade(*row) for row in rows_of(connection, "sales")),
+            versions=tuple(RowsGrade(*row) for row in rows_of(connection, "versions")),
             amounts=Amounts(*rows_of(connection, "amounts")[0]),
             defects=tuple(DefectGrade(*row) for row in rows_of(connection, "defects")),
         )
-
-
-def quoted(path: Path) -> str:
-    return path.as_posix().replace("'", "''")
 
 
 def read(name: str) -> str:
