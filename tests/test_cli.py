@@ -27,12 +27,13 @@ def test_generate_build_and_grade(tmp_path: Path, zone: str) -> None:
     generated = shelfhouse(
         tmp_path, "generate", "--start", "2025-03-01", "--end", "2025-03-31", zone=zone
     )
-    assert "till files and 31 order files" in generated
+    assert "31 order files and 124 register files" in generated
     built = shelfhouse(tmp_path, "build", zone=zone)
     assert "core.fct_sales" in built
-    assert built.endswith("8 checks passed\n")
+    assert built.endswith("11 checks passed\n")
+    assert shelfhouse(tmp_path, "build", zone=zone) == "nothing new\n"
     graded = shelfhouse(tmp_path, "grade", zone=zone)
-    assert graded.startswith("lines  expected")
+    assert "customer versions" in graded
     assert "repeated_line" in graded
 
 
@@ -50,7 +51,7 @@ def test_a_failed_check_has_its_own_status(
 @pytest.mark.parametrize(
     ("arguments", "message"),
     [
-        (["build", "--deliveries", "nowhere"], "no file matches"),
+        (["build", "--deliveries", "nowhere"], "there is no folder nowhere"),
         (["grade", "--deliveries", "nowhere"], "no answer key"),
         (["generate", "--start", "2025-02-01", "--end", "2025-01-01"], "before the first day"),
     ],

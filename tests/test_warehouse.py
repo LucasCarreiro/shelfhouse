@@ -1,23 +1,25 @@
 import shutil
+from dataclasses import replace
 from pathlib import Path
 
 import duckdb
 import pytest
 
+from comparing import tables_that_differ
 from conftest import Chain
 from handmade import HandmadeDeliveries, order_event, till_line
-from shelfhouse.warehouse import (
+from shelfhouse.deliveries import MissingFeedError
+from shelfhouse.models import (
     LAYERS,
     SQL,
     BrokenModelError,
-    FailedCheckError,
-    MissingFeedError,
-    build,
+    fingerprint,
     load_models,
+    names_that_need_sales,
     read_queries,
-    run_checks,
     tables_read_by,
 )
+from shelfhouse.warehouse import FailedCheckError, build, run_checks
 
 
 def test_each_table_is_built_after_the_tables_it_reads() -> None:
@@ -34,17 +36,35 @@ def test_layers_only_read_themselves_and_the_layer_below() -> None:
         assert {name.partition(".")[0] for name in model.reads} <= allowed[model.layer], model.name
 
 
+def test_the_dimensions_with_a_history_are_ready_before_any_sale() -> None:
+    need_sales = names_that_need_sales(load_models())
+    assert {"core.fct_sales", "core.dim_date", "staging.till_files"} <= need_sales
+    assert not need_sales & {"core.dim_customer", "core.dim_product", "staging.record_versions"}
+
+
+def test_the_fingerprint_changes_with_any_query_or_macro(monkeypatch: pytest.MonkeyPatch) -> None:
+    models = load_models()
+    prints = {fingerprint(models)}
+    for position, model in enumerate(models):
+        changed = replace(model, query=f"{model.query} limit 1")
+        prints.add(fingerprint([*models[:position], changed, *models[position + 1 :]]))
+    monkeypatch.setattr("shelfhouse.models.read_macros", lambda: "")
+    prints.add(fingerprint(models))
+    assert len(prints) == len(models) + 2
+
+
 def test_reading_ignores_names_defined_inside_the_query() -> None:
     query = """
         with recent as (select * from staging.a where day in (select day from core.b))
         select * from recent left join raw.c using (id)
     """
-    assert tables_read_by(query) == {"staging.a", "core.b", "raw.c"}
+    with duckdb.connect() as parser:
+        assert tables_read_by(query, parser) == {"staging.a", "core.b", "raw.c"}
 
 
 def test_a_query_that_cannot_be_read_is_reported() -> None:
-    with pytest.raises(BrokenModelError, match="syntax error"):
-        tables_read_by("select from where")
+    with duckdb.connect() as parser, pytest.raises(BrokenModelError, match="syntax error"):
+        tables_read_by("select from where", parser)
 
 
 def test_raw_rows_keep_the_number_of_their_line_in_the_file(
@@ -72,31 +92,17 @@ def test_the_answer_key_is_not_needed_to_build(chain: Chain, tmp_path: Path) -> 
     for feed in ("erp", "tills", "orders"):
         shutil.copytree(chain.deliveries / feed, tmp_path / "deliveries" / feed)
     build(tmp_path / "other.duckdb", tmp_path / "deliveries")
-    with duckdb.connect(tmp_path / "other.duckdb") as connection:
-        connection.execute(f"attach '{chain.database}' as first (read_only)")
-        for table in ("fct_sales", "rejected_lines", "findings"):
-            assert connection.execute(
-                f"""
-                select count(*) from (
-                    (from core.{table} except all from first.core.{table})
-                    union all
-                    (from first.core.{table} except all from core.{table})
-                )
-                """
-            ).fetchall() == [(0,)]
-
-
-def test_building_twice_gives_the_same_tables(deliveries: HandmadeDeliveries) -> None:
-    deliveries.till_file(
-        "S01_2025-03-04.csv", till_line(), till_line(), announced=1, total="159,80"
-    )
-    query = "select * from core.fct_sales"
-    assert deliveries.built_rows(query) == deliveries.built_rows(query)
+    assert tables_that_differ(tmp_path / "other.duckdb", chain.database) == []
 
 
 def test_registers_lose_the_marks_of_the_keyboard(deliveries: HandmadeDeliveries) -> None:
     assert deliveries.built_rows(
-        "select product_code, category from staging.products order by product_code"
+        """
+        select product_code, category
+        from core.dim_product
+        where product_code is not null
+        order by product_code
+        """
     ) == [("010001", "Cookware"), ("020002", "Tableware")]
 
 
@@ -104,24 +110,53 @@ def test_a_failed_check_leaves_the_previous_warehouse(deliveries: HandmadeDelive
     deliveries.till_file("S01_2025-03-04.csv", till_line(), total="159,80")
     deliveries.build()
     deliveries.order_file("2025-03-05", order_event("A-1", "2025-03-05T12:00:00Z", rep="R99"))
-    with pytest.raises(FailedCheckError, match="sales_name_known_stores_and_reps"):
+    with pytest.raises(FailedCheckError, match="sales_point_to_the_dimensions"):
         deliveries.build()
     assert deliveries.rows("select channel from core.fct_sales") == [("till",)]
     assert deliveries.rows("select count(*) from raw.order_events") == [(0,)]
 
 
 def test_a_code_registered_twice_stops_the_build(deliveries: HandmadeDeliveries) -> None:
-    deliveries.write(
-        "erp/products.csv",
-        "code,name,category,list_price\n010001,Pan,Cookware,1.00\n10001,Pot,Cookware,2.00\n",
+    deliveries.register(
+        "products",
+        "2025-03-04",
+        "010001,Pan,Cookware,1.00,2025-01-01",
+        "10001,Pot,Cookware,2.00,2025-01-01",
     )
-    with pytest.raises(FailedCheckError, match="register=products, code=010001, copies=2"):
+    with pytest.raises(
+        FailedCheckError, match="register=products, code=010001, exported_on=2025-03-04, copies=2"
+    ):
         deliveries.build()
 
 
-@pytest.mark.parametrize("feed", ["erp/reps.csv", "tills", "orders"])
-def test_a_missing_feed_is_named(deliveries: HandmadeDeliveries, feed: str) -> None:
-    (deliveries.folder / feed).rename(deliveries.folder / "elsewhere")
+def test_a_register_with_other_columns_stops_the_build(deliveries: HandmadeDeliveries) -> None:
+    deliveries.write("erp/2025/reps_2025-03-04.csv", "code,store,name\nR01,S01,Bento\nTOTAL,1\n")
+    with pytest.raises(FailedCheckError, match="expected=code,name,store, found=code,store,name"):
+        deliveries.build()
+
+
+@pytest.mark.parametrize("content", ["", "code,na", "code,name,store\nR01,Bento Paiva,S0"])
+def test_a_cut_register_does_not_stop_the_build(
+    deliveries: HandmadeDeliveries, content: str
+) -> None:
+    deliveries.write("erp/2025/reps_2025-03-04.csv", content)
+    assert deliveries.built_rows("select rep_key from core.dim_rep order by rep_key") == [
+        ("R01",),
+        ("R02",),
+        ("no-rep",),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("file", "feed"),
+    [
+        ("erp/2025/reps_2025-01-02.csv", r"erp/\*/reps_\*\.csv"),
+        ("tills/2025/S01_2025-01-02.csv", r"tills/\*/\*\.csv"),
+        ("orders/orders_2025-01-02.jsonl", r"orders/\*\.jsonl"),
+    ],
+)
+def test_a_missing_feed_is_named(deliveries: HandmadeDeliveries, file: str, feed: str) -> None:
+    (deliveries.folder / file).unlink()
     with pytest.raises(MissingFeedError, match=feed):
         deliveries.build()
 
@@ -135,14 +170,19 @@ def test_a_till_file_with_an_unknown_name_stops_the_build(deliveries: HandmadeDe
 BREAKS = {
     "every_order_line_has_one_outcome": "delete from staging.order_lines",
     "every_till_row_has_one_outcome": "insert into staging.till_lines from staging.till_lines",
+    "register_files_have_the_known_columns": (
+        "update raw.stores set code = 'store' where row_number = 1"
+    ),
     "registers_have_unique_codes": "insert into staging.reps from staging.reps",
     "sales_add_up": "update core.fct_sales set total = total + 1",
     "sales_are_unique": "insert into core.fct_sales from core.fct_sales",
-    "sales_name_known_stores_and_reps": "delete from staging.stores",
+    "sales_point_to_the_dimensions": "delete from core.dim_date",
+    "sales_use_the_version_of_their_day": "update core.dim_customer set valid_from = '2025-12-01'",
     "till_files_have_the_known_columns": (
         "update raw.till_rows set total = 'amount' where row_number = 1"
     ),
     "till_files_match_their_totals": "update staging.till_lines set total = total + 1",
+    "versions_follow_each_other": "insert into core.dim_product from core.dim_product",
 }
 
 
@@ -160,6 +200,28 @@ def test_each_check_catches_what_it_is_for(deliveries: HandmadeDeliveries, check
         connection.execute(BREAKS[check])
         with pytest.raises(FailedCheckError, match=f"^{check}: "):
             run_checks(connection)
+
+
+@pytest.mark.parametrize(
+    ("change", "check"),
+    [
+        ("core.fct_sales set customer_key = null", "sales_use_the_version_of_their_day"),
+        ("core.fct_sales set customer_key = 'unregistered'", "sales_use_the_version_of_their_day"),
+        ("core.fct_sales set product_key = null", "sales_use_the_version_of_their_day"),
+        ("core.fct_sales set store_key = 'S99'", "sales_point_to_the_dimensions"),
+        ("core.fct_sales set rep_key = null", "sales_point_to_the_dimensions"),
+        ("core.dim_customer set valid_to = valid_from", "versions_follow_each_other"),
+    ],
+)
+def test_keys_and_versions_are_checked_from_every_side(
+    deliveries: HandmadeDeliveries, change: str, check: str
+) -> None:
+    deliveries.order_file("2025-03-05", order_event("A-1", "2025-03-05T12:00:00Z"))
+    deliveries.build()
+    with duckdb.connect(deliveries.database) as connection:
+        connection.execute(f"update {change}")
+        broken = connection.execute((SQL / "checks" / f"{check}.sql").read_text("utf-8")).fetchall()
+    assert broken
 
 
 def test_every_till_row_ends_in_one_place(warehouse: duckdb.DuckDBPyConnection) -> None:

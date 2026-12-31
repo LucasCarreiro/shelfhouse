@@ -8,9 +8,12 @@ from pathlib import Path
 import duckdb
 
 from shelfhouse import __version__
+from shelfhouse.deliveries import AmbiguousFileError, MissingFeedError
 from shelfhouse.generator import Period, generate
-from shelfhouse.grade import Grade, MissingKeyError, grade
-from shelfhouse.warehouse import BrokenModelError, Built, FailedCheckError, MissingFeedError, build
+from shelfhouse.grade import Grade, MissingKeyError, MissingWarehouseError, grade
+from shelfhouse.models import BrokenModelError
+from shelfhouse.warehouse import NOTHING_NEW, FailedCheckError, LostFilesError, build
+from shelfhouse.workshop import Built
 
 DONE = 0
 FAILED = 1
@@ -26,9 +29,12 @@ def main(arguments: Sequence[str] | None = None) -> int:
         print("the warehouse was left as it was", file=sys.stderr)
         return FAILED
     except (
+        AmbiguousFileError,
         BrokenModelError,
+        LostFilesError,
         MissingFeedError,
         MissingKeyError,
+        MissingWarehouseError,
         OSError,
         ValueError,
         duckdb.Error,
@@ -52,7 +58,13 @@ def parser() -> argparse.ArgumentParser:
     add_deliveries(generating)
     generating.set_defaults(run=run_generate)
 
-    building = commands.add_parser("build", help="load the deliveries and build every table")
+    building = commands.add_parser("build", help="load the files that are new or different")
+    building.add_argument(
+        "--until",
+        type=date.fromisoformat,
+        metavar="DAY",
+        help="leave out the files of the days after this one",
+    )
     add_deliveries(building)
     add_database(building)
     building.set_defaults(run=run_build)
@@ -79,7 +91,10 @@ def add_database(command: argparse.ArgumentParser) -> None:
 def run_generate(options: argparse.Namespace) -> int:
     out: Path = options.deliveries
     made = generate(out, options.seed, Period(options.start, options.end))
-    print(f"{out}: {made.till_files:,} till files and {made.order_files:,} order files")
+    print(
+        f"{out}: {made.till_files:,} till files, {made.order_files:,} order files "
+        f"and {made.register_files:,} register files"
+    )
     print(f"{out / 'key'}: {made.sales:,} lines sold and {made.defects:,} defects planted")
     return DONE
 
@@ -88,8 +103,12 @@ def run_build(options: argparse.Namespace) -> int:
     def show(table: Built) -> None:
         print(f"{table.name:<24}{table.rows:>10,} rows {table.seconds:>6.2f} s", flush=True)
 
-    checks = build(options.database, options.deliveries, show)
-    print(f"{checks} checks passed")
+    load = build(options.database, options.deliveries, options.until, show)
+    if load == NOTHING_NEW:
+        print("nothing new")
+    else:
+        print(f"{load.files:,} files loaded, {load.units:,} units replaced")
+        print(f"{load.checks} checks passed")
     return DONE
 
 
@@ -103,10 +122,11 @@ def describe(result: Grade) -> list[str]:
     amounts = result.amounts
     return [
         *aligned(
-            ("lines", "expected", "loaded", "missing", "extra", "different"),
+            ("", "expected", "loaded", "missing", "extra", "different"),
             [
-                (s.channel, s.expected, s.loaded, s.missing, s.extra, s.different)
-                for s in result.sales
+                (f"{r.part} {kind}", r.expected, r.loaded, r.missing, r.extra, r.different)
+                for kind, rows in (("lines", result.sales), ("versions", result.versions))
+                for r in rows
             ],
         ),
         "",
