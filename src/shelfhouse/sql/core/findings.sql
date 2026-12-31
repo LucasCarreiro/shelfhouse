@@ -50,6 +50,30 @@ in_order_events as (
         event_id as document
     from staging.order_events
     where event_flag is not null
+),
+
+in_register_files as (
+    select
+        'cut_register' as finding,
+        'ignored' as outcome,
+        file
+    from staging.register_files
+    where not is_complete
+),
+
+in_registers as (
+    select
+        'late_registration' as finding,
+        'backdated' as outcome,
+        files.file,
+        versions.code as document
+    from staging.record_versions as versions
+    inner join staging.register_files as files
+        on
+            versions.register = files.register
+            and versions.first_seen_on = files.exported_on
+            and files.is_complete
+    where versions.is_late
 )
 
 select distinct
@@ -68,4 +92,8 @@ from (
     from in_till_files
     union all by name
     from in_order_events
+    union all by name
+    from in_register_files
+    union all by name
+    from in_registers
 )

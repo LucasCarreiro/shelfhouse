@@ -104,6 +104,33 @@ def test_an_order_without_a_customer_is_a_sale_with_a_flag(deliveries: HandmadeD
     ]
 
 
+def test_orders_without_a_number_are_all_rejected(deliveries: HandmadeDeliveries) -> None:
+    events = [order_event(f"{name}-1", "2025-03-05T12:00:00Z", number=None) for name in "AB"]
+    deliveries.order_file("2025-03-05", *events)
+    assert deliveries.built_rows(
+        "select row_number, rejected_for from core.rejected_lines order by row_number"
+    ) == [(1, "missing_number"), (2, "missing_number")]
+
+
+def test_the_same_event_number_in_two_orders_is_not_a_repetition(
+    deliveries: HandmadeDeliveries,
+) -> None:
+    events = [order_event("1", "2025-03-05T12:00:00Z", number=name) for name in "AB"]
+    deliveries.order_file("2025-03-05", *events)
+    assert len(deliveries.built_rows(SALES)) == 2
+
+
+def test_events_without_a_number_of_their_own_are_not_repetitions(
+    deliveries: HandmadeDeliveries,
+) -> None:
+    events = [
+        order_event("A-1", "2025-03-05T12:00:00Z", quantity=6) | {"event_id": None},
+        order_event("A-2", "2025-03-05T13:00:00Z", quantity=10) | {"event_id": None},
+    ]
+    deliveries.order_file("2025-03-05", *events)
+    assert deliveries.built_rows("select quantity from core.fct_sales") == [(10,)]
+
+
 def test_an_invoice_without_a_date_is_rejected(deliveries: HandmadeDeliveries) -> None:
     event = order_event("A-1", "2025-03-05T12:00:00Z", invoiced_at=None)
     deliveries.order_file("2025-03-05", event)

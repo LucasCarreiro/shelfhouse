@@ -19,6 +19,7 @@ unpacked as (
 
 typed as (
     select
+        load_unit,
         file,
         row_number,
         order_number as document,
@@ -42,6 +43,8 @@ judged as (
         *,
         (quantity * unit_price - discount)::decimal(12, 2) as total,
         case
+            when document is null then 'missing_number'
+            when event_outcome = 'rejected' then 'unknown_status'
             when quantity is null or unit_price is null or discount is null
                 then 'unreadable_amounts'
             when product_code is null then 'missing_product'
@@ -69,12 +72,13 @@ select
         when event_outcome = 'sale' and problem is not null then 'rejected'
         else event_outcome
     end as outcome,
-    case when event_outcome = 'sale' then problem end as rejected_for,
+    case when event_outcome in ('sale', 'rejected') then problem end as rejected_for,
     list_filter(
         [
             case when has_decimal_comma then 'decimal_comma' end,
             case when written_customer <> customer_code then 'customer_code_format' end
         ],
         lambda flag: flag is not null
-    ) as flags
+    ) as flags,
+    load_unit
 from judged

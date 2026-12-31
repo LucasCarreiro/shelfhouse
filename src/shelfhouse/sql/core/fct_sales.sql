@@ -2,6 +2,7 @@ with
 sold as (
     select
         'till' as channel,
+        load_unit,
         file,
         document,
         line,
@@ -23,6 +24,7 @@ sold as (
 
     select
         'order' as channel,
+        load_unit,
         file,
         document,
         line,
@@ -41,15 +43,27 @@ sold as (
     where outcome = 'sale'
 ),
 
-compared_with_registers as (
+looked_up as (
     select
         sold.*,
-        products.product_code is null as lacks_product,
-        customers.customer_code is null
-        and (sold.customer_code is not null or sold.channel = 'order') as lacks_customer
+        case when sold.channel = 'till' then 'no-rep' else sold.rep_code end as rep_key,
+        case
+            when customers.customer_key is not null then customers.customer_key
+            when sold.channel = 'till' and sold.customer_code is null then 'walk-in'
+            else 'unregistered'
+        end as customer_key,
+        coalesce(products.product_key, 'unregistered') as product_key
     from sold
-    left join staging.products as products on sold.product_code = products.product_code
-    left join staging.customers as customers on sold.customer_code = customers.customer_code
+    left join core.dim_customer as customers
+        on
+            sold.customer_code = customers.customer_code
+            and sold.sold_on >= customers.valid_from
+            and sold.sold_on < customers.valid_to
+    left join core.dim_product as products
+        on
+            sold.product_code = products.product_code
+            and sold.sold_on >= products.valid_from
+            and sold.sold_on < products.valid_to
 )
 
 select
@@ -58,8 +72,10 @@ select
     line,
     sold_on,
     sold_at,
-    store_code,
-    rep_code,
+    store_code as store_key,
+    rep_key,
+    customer_key,
+    product_key,
     customer_code,
     product_code,
     quantity,
@@ -68,10 +84,11 @@ select
     total,
     flags || list_filter(
         [
-            case when lacks_product then 'unknown_product' end,
-            case when lacks_customer then 'unknown_customer' end
+            case when product_key = 'unregistered' then 'unknown_product' end,
+            case when customer_key = 'unregistered' then 'unknown_customer' end
         ],
         lambda flag: flag is not null
     ) as flags,
-    file
-from compared_with_registers
+    file,
+    load_unit
+from looked_up

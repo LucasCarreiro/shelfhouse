@@ -1,3 +1,6 @@
+create or replace macro raw.shift_of(file) as
+regexp_replace(file, '(_\d+)?\.csv$', '');
+
 create or replace macro staging.amount(written) as
 case
     when regexp_full_match(trim(written), '-?(\d+|\d{1,3}(\.\d{3})+),\d{2}')

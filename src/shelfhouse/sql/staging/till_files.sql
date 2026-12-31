@@ -15,16 +15,19 @@ contents as (
 named as (
     select
         file,
+        load_unit,
         regexp_extract(
             file,
             '^(S\d+)_(\d{4}-\d{2}-\d{2})(?:_(\d+))?\.csv$',
             ['store', 'day', 'delivery']
         ) as parts
-    from raw.till_files
+    from raw.files
+    where feed = 'till_rows'
 ),
 
 judged as (
     select
+        named.load_unit,
         named.file,
         case
             when named.parts.store <> '' then named.parts.store

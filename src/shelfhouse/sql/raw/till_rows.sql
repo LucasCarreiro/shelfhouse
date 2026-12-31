@@ -5,7 +5,7 @@ delivered as (
         row_number() over () as position,
         * exclude (filename)
     from read_csv(
-        getvariable('deliveries') || '/tills/*/*.csv',
+        getvariable('arriving_paths'),
         auto_detect = false,
         delim = ';',
         quote = '',
@@ -33,5 +33,6 @@ delivered as (
 select
     file,
     row_number() over (partition by file order by position) as row_number,
-    * exclude (file, position)
+    * exclude (file, position),
+    raw.shift_of(file) as load_unit
 from delivered

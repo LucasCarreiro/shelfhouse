@@ -1,6 +1,7 @@
 with
 typed as (
     select
+        load_unit,
         file,
         row_number,
         regexp_extract(file, '(\d{4}-\d{2}-\d{2})', 1)::date as delivered_on,
@@ -23,7 +24,8 @@ numbered as (
     select
         *,
         row_number() over (
-            partition by event_id order by delivered_on, file, row_number
+            partition by load_unit, coalesce(event_id, file || ' ' || row_number)
+            order by delivered_on, file, row_number
         ) as copy
     from typed
 ),
@@ -32,7 +34,8 @@ versioned as (
     select
         *,
         row_number() over (
-            partition by order_number, copy = 1 order by sent_at desc, event_id desc
+            partition by load_unit, copy = 1
+            order by sent_at desc, event_id desc, delivered_on desc, file desc, row_number desc
         ) as versions_ago
     from numbered
 )
@@ -41,6 +44,7 @@ select
     * exclude (copy, versions_ago),
     case
         when copy > 1 then 'repeated'
+        when order_number is null then 'rejected'
         when versions_ago > 1 then 'superseded'
         when status = 'cancelled' then 'cancelled'
         when status = 'placed' then 'open'

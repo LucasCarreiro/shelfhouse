@@ -12,6 +12,7 @@ delivered as (
 
 typed as (
     select
+        load_unit,
         file,
         row_number,
         is_current,
@@ -131,5 +132,6 @@ select
         ],
         lambda flag: flag is not null
     ) as flags,
-    content as written
+    content as written,
+    load_unit
 from judged

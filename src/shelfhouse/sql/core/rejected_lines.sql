@@ -5,7 +5,8 @@ select
     document,
     line,
     rejected_for,
-    written
+    written,
+    load_unit
 from staging.till_lines
 where outcome = 'rejected'
 
@@ -17,7 +18,8 @@ select
     row_number,
     document,
     line,
-    coalesce(rejected_for, 'unknown_status') as rejected_for,
-    null as written
+    rejected_for,
+    null as written,
+    load_unit
 from staging.order_lines
 where outcome = 'rejected'

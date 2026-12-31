@@ -213,6 +213,13 @@ def test_a_cut_file_that_never_came_again_keeps_its_whole_lines(
     )
 
 
+def test_a_file_cut_in_the_header_does_not_stop_the_build(deliveries: HandmadeDeliveries) -> None:
+    deliveries.write("tills/2025/S01_2025-03-04.csv", HEADER[:40])
+    assert deliveries.built_rows("select finding, outcome from core.findings") == [
+        ("cut_file", "incomplete")
+    ]
+
+
 def test_a_file_that_disagrees_with_its_own_total_stops_the_build(
     deliveries: HandmadeDeliveries,
 ) -> None:
