@@ -1,14 +1,16 @@
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
 from shelfhouse.generator.calendar import Period
 from shelfhouse.generator.company import found_company
 from shelfhouse.generator.defects import NO_DEFECTS, Defect, Finding, Rates
+from shelfhouse.generator.files import TextFile
 from shelfhouse.generator.key import AnswerKey
 from shelfhouse.generator.order_files import OrderDesk
-from shelfhouse.generator.registers import write_registers
+from shelfhouse.generator.registers import RegisterOffice
 from shelfhouse.generator.sales import is_open, ring_up, take_orders
-from shelfhouse.generator.till_files import StoreDay, TextFile, export_tills
+from shelfhouse.generator.till_files import StoreDay, export_tills
 
 __all__ = ["NO_DEFECTS", "Defect", "Finding", "Generated", "Period", "Rates", "generate"]
 
@@ -17,6 +19,7 @@ __all__ = ["NO_DEFECTS", "Defect", "Finding", "Generated", "Period", "Rates", "g
 class Generated:
     till_files: int
     order_files: int
+    register_files: int
     sales: int
     defects: int
 
@@ -25,20 +28,22 @@ def generate(out: Path, seed: int, period: Period, rates: Rates | None = None) -
     if out.exists() and any(out.iterdir()):
         raise FileExistsError(f"{out} is not empty")
     rates = rates or Rates()
-    company = found_company(seed, period)
-    write_registers(company, seed, period, out / "erp")
+    company = found_company(seed, rates, period)
+    office = RegisterOffice(company, seed, rates, period)
+    known_customers = office.known_customers()
+    desk = OrderDesk(seed, rates, known_customers)
 
-    till_files = order_files = 0
-    desk = OrderDesk(seed, rates, frozenset(customer.code for customer in company.customers))
+    till_files = order_files = register_files = 0
     with AnswerKey(out / "key") as key:
         for day in period.days():
+            regulars = company.regulars_on(day)
             for store in company.stores:
                 if not is_open(store, day):
                     continue
-                receipts = ring_up(company, seed, store, day)
-                files, findings = export_tills(company, seed, rates, StoreDay(store, day, receipts))
-                for file in files:
-                    write_file(out / "tills" / f"{day:%Y-%m}", file)
+                receipts = ring_up(company, seed, store, day, regulars[store.code])
+                shift = StoreDay(store, day, receipts)
+                files, findings = export_tills(company, seed, rates, known_customers, shift)
+                write_files(out / "tills" / f"{day:%Y-%m}", files)
                 till_files += len(files)
                 key.add_findings(findings)
                 for receipt in receipts:
@@ -53,13 +58,20 @@ def generate(out: Path, seed: int, period: Period, rates: Rates | None = None) -
                     )
             desk.accept(take_orders(company, seed, day))
             content, findings = desk.close_day(day)
-            write_file(out / "orders", TextFile(f"orders_{day}.jsonl", content))
+            write_files(out / "orders", [TextFile(f"orders_{day}.jsonl", content)])
             order_files += 1
             key.add_findings(findings)
+
+            files, findings = office.close_day(day)
+            write_files(out / "erp" / f"{day:%Y-%m}", files)
+            register_files += len(files)
+            key.add_findings(findings)
         desk.write_key(key)
-        return Generated(till_files, order_files, key.sales, key.defects)
+        office.write_key(key)
+        return Generated(till_files, order_files, register_files, key.sales, key.defects)
 
 
-def write_file(directory: Path, file: TextFile) -> None:
+def write_files(directory: Path, files: Iterable[TextFile]) -> None:
     directory.mkdir(parents=True, exist_ok=True)
-    (directory / file.name).write_text(file.content, encoding="utf-8", newline="\n")
+    for file in files:
+        (directory / file.name).write_text(file.content, encoding="utf-8", newline="\n")

@@ -1,7 +1,7 @@
 from datetime import UTC, datetime, timedelta, timezone
 from random import Random
 
-from shelfhouse.generator.randomness import pick
+from shelfhouse.generator.randomness import chance, pick
 
 COMPANY_TIME = timezone(timedelta(hours=-3))
 
@@ -29,3 +29,9 @@ def misspell_customer(rng: Random, code: str) -> str:
         rng,
         (code.lower(), f"C-{digits}", f" {code} ", digits, digits.lstrip("0")),
     )
+
+
+def typed_by_hand(rng: Random, text: str) -> str:
+    if chance(rng, 0.85):
+        return text
+    return pick(rng, (text.upper(), text.lower(), f"{text} ", f" {text}"))

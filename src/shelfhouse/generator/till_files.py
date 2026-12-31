@@ -1,11 +1,13 @@
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Sequence, Set
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time, timedelta
 from random import Random
 
-from shelfhouse.generator.company import Company, Store
+from shelfhouse.generator.company import Company
 from shelfhouse.generator.defects import Defect, Finding, Rates
+from shelfhouse.generator.files import TextFile, cut
+from shelfhouse.generator.people import Store
 from shelfhouse.generator.randomness import chance, stream
 from shelfhouse.generator.sales import TILLS_PER_STORE, Line, Receipt, basket
 from shelfhouse.generator.text import misspell_customer, money
@@ -35,12 +37,6 @@ class StoreDay:
     store: Store
     day: date
     receipts: Sequence[Receipt]
-
-
-@dataclass(frozen=True, slots=True)
-class TextFile:
-    name: str
-    content: str
 
 
 @dataclass(slots=True)
@@ -89,7 +85,7 @@ class TillRow:
             )
         )
 
-    def findings(self) -> list[Defect]:
+    def findings(self, known_customers: Set[str]) -> list[Defect]:
         for decisive in (
             Defect.TRAINING_RECEIPT,
             Defect.CONFLICTING_COPIES,
@@ -97,13 +93,16 @@ class TillRow:
         ):
             if decisive in self.defects:
                 return [decisive]
+        findings = list(self.defects)
         if not self.line.product.registered:
-            return [*self.defects, Defect.UNKNOWN_PRODUCT]
-        return self.defects
+            findings.append(Defect.UNKNOWN_PRODUCT)
+        if self.receipt.customer and self.receipt.customer.code not in known_customers:
+            findings.append(Defect.UNKNOWN_CUSTOMER)
+        return findings
 
 
 def export_tills(
-    company: Company, seed: int, rates: Rates, shift: StoreDay
+    company: Company, seed: int, rates: Rates, known_customers: Set[str], shift: StoreDay
 ) -> tuple[list[TextFile], list[Finding]]:
     store, day = shift.store, shift.day
     rng = stream(seed, "till files", store.code, day)
@@ -133,7 +132,7 @@ def export_tills(
     findings.extend(
         Finding(defect, current, row.receipt.document, row.line.number)
         for row in rows
-        for defect in row.findings()
+        for defect in row.findings(known_customers)
     )
     return files, findings
 
@@ -249,11 +248,8 @@ def send(
     second = TextFile(f"{name}_2.csv", content)
     fate = rng.random()
     if fate < rates.cut_file:
-        shortest = len(HEADER) + 1
-        longest = len(content) - 15
-        length = shortest + int(rng.random() * (longest - shortest))
-        cut = replace(first, content=content[:length])
-        return [cut, second], [Finding(Defect.CUT_FILE, first.name)]
+        incomplete = replace(first, content=cut(rng, content, spared=15))
+        return [incomplete, second], [Finding(Defect.CUT_FILE, first.name)]
     if fate - rates.cut_file < rates.repeated_file:
         return [first, second], [Finding(Defect.REPEATED_FILE, first.name)]
     return [first], []

@@ -33,6 +33,11 @@ class Period:
                 yield day
 
 
+def months_later(day: date, months: int) -> date:
+    years, month = divmod(day.month - 1 + months, 12)
+    return date(day.year + years, month + 1, 1)
+
+
 def black_friday(year: int) -> date:
     november = date(year, 11, 1)
     first_thursday = november + timedelta(days=(3 - november.weekday()) % 7)

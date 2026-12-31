@@ -12,7 +12,9 @@ from shelfhouse.generator.calendar import (
     is_working_day,
     shopping_factor,
 )
-from shelfhouse.generator.company import Company, Customer, Product, Store
+from shelfhouse.generator.company import Company
+from shelfhouse.generator.people import Customer, Rep, Store
+from shelfhouse.generator.products import Product
 from shelfhouse.generator.randomness import around, chance, pick, stream
 
 WORKING_DAYS_PER_MONTH = 21
@@ -60,7 +62,7 @@ class OrderEvent:
 class Order:
     number: str
     customer_code: str
-    customer: Customer
+    rep: Rep
     placed_at: datetime
     events: tuple[OrderEvent, ...]
 
@@ -73,11 +75,12 @@ def is_open(store: Store, day: date) -> bool:
     return not is_holiday(day) and (store.open_on_sundays or day.weekday() != SUNDAY)
 
 
-def ring_up(company: Company, seed: int, store: Store, day: date) -> list[Receipt]:
+def ring_up(
+    company: Company, seed: int, store: Store, day: date, regulars: Sequence[Customer]
+) -> list[Receipt]:
     rng = stream(seed, "tills", store.code, day)
     visits = around(rng, store.receipts_per_day * shopping_factor(day))
     minutes = sorted(int(rng.random() * 11 * 60) for _ in range(visits))
-    regulars = [c for c in company.customers if c.rep.store is store and c.is_active(day)]
     opening = datetime.combine(day, time(9))
     issued: Counter[int] = Counter()
     receipts = []
@@ -143,7 +146,7 @@ def take_order(rng: Random, customer: Customer, day: date, number_of_the_day: in
     return Order(
         number=number,
         customer_code=f"C9{number_of_the_day:02d}{day.day:02d}" if is_prospect else customer.code,
-        customer=customer,
+        rep=customer.record_on(day).rep,
         placed_at=placed_at,
         events=tuple(follow_order(rng, number, placed_at, lines)),
     )

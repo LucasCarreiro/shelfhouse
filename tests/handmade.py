@@ -1,22 +1,30 @@
 import json
+from datetime import date
 from pathlib import Path
 from typing import Any
 
 import duckdb
 
-from shelfhouse.warehouse import build
+from shelfhouse.warehouse import Load, build
 
 HEADER = (
     "record;till;cashier;receipt;line;sold_at;product;description;customer;"
     "quantity;unit_price;discount;total"
 )
 REGISTERS = {
-    "stores": "code,town,region,open_on_sundays\nS01,Porto Lume,Coast,True\n",
-    "products": "code,name,category,list_price\n"
-    "010001,Enamel saucepan,COOKWARE ,79.90\n020002,Stoneware bowl, tableware,1249.90\n",
-    "reps": "code,name,store\nR01,Bento Paiva,S01\n",
-    "customers": "code,name,kind,rep,since\nC00042,Amber Hill Hotel,hotel,R01,2024-01-01\n",
+    "stores": ("code,town,region,open_on_sundays", "S01,Porto Lume,Coast,True"),
+    "products": (
+        "code,name,category,list_price,changed_on",
+        "010001,Enamel saucepan,COOKWARE ,79.90,2024-03-01",
+        "020002,Stoneware bowl, tableware,1249.90,2024-03-01",
+    ),
+    "reps": ("code,name,store", "R01,Bento Paiva,S01", "R02,Aline Guedes,S01"),
+    "customers": (
+        "code,name,kind,rep,status,since,changed_on",
+        "C00042,Amber Hill Hotel,hotel,R01,active,2024-01-01,2024-01-01",
+    ),
 }
+FIRST_NIGHT = "2025-01-02"
 
 
 def till_line(**changes: str) -> str:
@@ -37,6 +45,20 @@ def till_line(**changes: str) -> str:
     }
     assert changes.keys() <= fields.keys()
     return ";".join((fields | changes).values())
+
+
+def customer(**changes: str) -> str:
+    fields = {
+        "code": "C00042",
+        "name": "Amber Hill Hotel",
+        "kind": "Hotel",
+        "rep": "R01",
+        "status": "active",
+        "since": "2024-01-01",
+        "changed_on": "2024-01-01",
+    }
+    assert changes.keys() <= fields.keys()
+    return ",".join((fields | changes).values())
 
 
 def order_event(
@@ -76,15 +98,20 @@ class HandmadeDeliveries:
     def __init__(self, folder: Path) -> None:
         self.folder = folder / "deliveries"
         self.database = folder / "warehouse.duckdb"
-        for name, content in REGISTERS.items():
-            self.write(f"erp/{name}.csv", content)
-        self.till_file("S01_2025-01-02.csv", total="0,00")
-        self.order_file("2025-01-02")
+        for name, (_, *rows) in REGISTERS.items():
+            self.register(name, FIRST_NIGHT, *rows)
+        self.till_file(f"S01_{FIRST_NIGHT}.csv", total="0,00")
+        self.order_file(FIRST_NIGHT)
 
     def write(self, name: str, content: str) -> None:
         path = self.folder / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8", newline="\n")
+
+    def register(self, name: str, night: str, *rows: str, announced: int | None = None) -> None:
+        count = len(rows) if announced is None else announced
+        content = "\n".join((REGISTERS[name][0], *rows, f"TOTAL,{count}")) + "\n"
+        self.write(f"erp/2025/{name}_{night}.csv", content)
 
     def till_file(self, name: str, *lines: str, total: str, announced: int | None = None) -> None:
         count = len(lines) if announced is None else announced
@@ -95,8 +122,8 @@ class HandmadeDeliveries:
         content = "".join(json.dumps(event) + "\n" for event in events)
         self.write(f"orders/orders_{day}.jsonl", content)
 
-    def build(self) -> None:
-        build(self.database, self.folder)
+    def build(self, until: date | None = None) -> Load:
+        return build(self.database, self.folder, until)
 
     def rows(self, query: str) -> list[tuple[Any, ...]]:
         with duckdb.connect(self.database, read_only=True) as connection:

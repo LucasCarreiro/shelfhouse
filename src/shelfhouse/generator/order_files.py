@@ -1,6 +1,6 @@
 import json
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Sequence, Set
 from dataclasses import dataclass
 from datetime import date, timedelta
 from random import Random
@@ -21,10 +21,10 @@ class Arrival:
 
 
 class OrderDesk:
-    def __init__(self, seed: int, rates: Rates, registered_customers: frozenset[str]) -> None:
+    def __init__(self, seed: int, rates: Rates, known_customers: Set[str]) -> None:
         self._seed = seed
         self._rates = rates
-        self._registered = registered_customers
+        self._known_customers = known_customers
         self._waiting: defaultdict[date, list[Arrival]] = defaultdict(list)
         self._known: dict[str, tuple[OrderEvent, str, tuple[Defect, ...]]] = {}
         self._orders: dict[str, Order] = {}
@@ -58,8 +58,8 @@ class OrderDesk:
                 channel="order",
                 document=number,
                 sold_at=event.happened_at,
-                store_code=order.customer.rep.store.code,
-                rep_code=order.customer.rep.code,
+                store_code=order.rep.store.code,
+                rep_code=order.rep.code,
                 customer_code=order.customer_code,
                 lines=event.lines,
             )
@@ -88,7 +88,7 @@ class OrderDesk:
 
     def _gaps_in_the_registers(self, order: Order, line: Line) -> list[Defect]:
         gaps = []
-        if order.customer_code not in self._registered:
+        if order.customer_code not in self._known_customers:
             gaps.append(Defect.UNKNOWN_CUSTOMER)
         if not line.product.registered:
             gaps.append(Defect.UNKNOWN_PRODUCT)
@@ -102,7 +102,7 @@ class OrderDesk:
         if chance(rng, self._rates.customer_code_format):
             customer = misspell_customer(rng, customer)
             defects.append(Defect.CUSTOMER_CODE_FORMAT)
-        rep = order.customer.rep
+        rep = order.rep
         settings = stream(self._seed, "app", rep.code, f"{event.happened_at:%Y-%m}")
         writes_commas = chance(settings, self._rates.decimal_comma_app)
         if writes_commas:

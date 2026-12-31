@@ -20,6 +20,8 @@ class Defect(StrEnum):
     REPEATED_EVENT = "repeated_event"
     LATE_EVENT = "late_event"
     DECIMAL_COMMA = "decimal_comma"
+    CUT_REGISTER = "cut_register"
+    LATE_REGISTRATION = "late_registration"
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,6 +41,8 @@ class Rates:
     repeated_event: float = 0.015
     late_event: float = 0.025
     decimal_comma_app: float = 0.06
+    cut_register: float = 0.004
+    late_registration: float = 0.1
 
 
 NO_DEFECTS = Rates(*(0.0 for _ in Rates.__dataclass_fields__))

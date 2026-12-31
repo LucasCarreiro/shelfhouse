@@ -26,6 +26,8 @@ MANY_DEFECTS = Rates(
     repeated_event=0.2,
     late_event=0.3,
     decimal_comma_app=0.5,
+    cut_register=0.1,
+    late_registration=0.5,
 )
 
 

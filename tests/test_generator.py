@@ -5,11 +5,13 @@ from collections.abc import Iterator
 from datetime import date
 from pathlib import Path
 
+import duckdb
 import pytest
 
 from conftest import MANY_DEFECTS, Chain
 from shelfhouse.generator import NO_DEFECTS, Defect, Period, Rates, generate
 from shelfhouse.generator.calendar import black_friday, shopping_factor
+from shelfhouse.generator.history import State, known_versions
 
 ONE_WEEK = Period(date(2025, 3, 3), date(2025, 3, 9))
 
@@ -27,19 +29,19 @@ def key_rows(deliveries: Path, table: str) -> Iterator[dict[str, str]]:
         yield from csv.DictReader(file)
 
 
-def test_the_same_seed_writes_the_same_bytes_on_every_machine(tmp_path: Path) -> None:
-    generate(tmp_path / "week", 7, ONE_WEEK, MANY_DEFECTS)
+def test_the_same_seed_writes_the_same_bytes_on_every_machine(chain: Chain) -> None:
     digest = hashlib.sha256()
-    for name, content in sorted(contents(tmp_path / "week").items()):
+    for name, content in sorted(contents(chain.deliveries).items()):
         digest.update(name.encode() + b"\0" + content)
-    assert digest.hexdigest() == "e831da632c361aa76c472a71e4189908413528d3855b24bc817305debc10fc77"
+    assert digest.hexdigest() == "7ec59e8a5063f9d3d34a5c6b5c4e42c14faeffe6786ee394ca3ea729dfb4be0e"
 
 
 def test_another_seed_writes_another_chain(tmp_path: Path) -> None:
     for seed in (1, 2):
         generate(tmp_path / str(seed), seed, ONE_WEEK)
     first, second = contents(tmp_path / "1"), contents(tmp_path / "2")
-    assert first["erp/customers.csv"] != second["erp/customers.csv"]
+    register = "erp/2025-03/customers_2025-03-05.csv"
+    assert first[register] != second[register]
     assert first["orders/orders_2025-03-05.jsonl"] != second["orders/orders_2025-03-05.jsonl"]
 
 
@@ -47,8 +49,8 @@ def test_a_longer_period_keeps_the_files_already_delivered(tmp_path: Path) -> No
     generate(tmp_path / "short", 5, Period(date(2025, 1, 20), date(2025, 2, 10)), MANY_DEFECTS)
     generate(tmp_path / "long", 5, Period(date(2025, 1, 20), date(2025, 3, 5)), MANY_DEFECTS)
     short, long = contents(tmp_path / "short"), contents(tmp_path / "long")
-    delivered = [name for name in short if name.startswith(("tills/", "orders/"))]
-    assert len(delivered) > 100
+    delivered = [name for name in short if not name.startswith("key/")]
+    assert len(delivered) > 200
     assert [name for name in delivered if short[name] != long[name]] == []
 
 
@@ -61,10 +63,54 @@ def test_defects_do_not_change_what_the_tills_sold(tmp_path: Path) -> None:
     assert sold[0]
 
 
+def test_what_the_tills_charge_is_the_price_of_the_register(
+    chain: Chain, warehouse: duckdb.DuckDBPyConnection
+) -> None:
+    prices = warehouse.execute(
+        """
+        select sales.unit_price = products.list_price, count(*), count(distinct products.valid_from)
+        from core.fct_sales as sales
+        inner join core.dim_product as products using (product_key)
+        where sales.channel = 'till' and products.product_code is not null
+        group by all
+        """
+    ).fetchall()
+    assert [(equal, versions) for equal, _, versions in prices] == [(True, 2)]
+
+
 def test_the_usual_rates_plant_every_defect_in_a_quarter(tmp_path: Path) -> None:
     generate(tmp_path / "quarter", 7, Period(date(2024, 1, 1), date(2024, 3, 31)), Rates())
     planted = {row["defect"] for row in key_rows(tmp_path / "quarter", "defects")}
     assert planted == set(Defect)
+
+
+FACTS = {"A": ("R01",), "B": ("R02",)}
+
+
+@pytest.mark.parametrize(
+    ("states", "nights", "expected"),
+    [
+        ("1A", "1 2 3", "1A"),
+        ("1A 3B", "1 2 3", "1A 3B"),
+        ("1A 3A", "1 2 3", "1A"),
+        ("1A 3B", "1 2", "1A"),
+        ("1A 3B 5A", "2 5", "1A"),
+        ("1A 3B 5B", "2 5", "1A 5B"),
+        ("1A 3B", "4", "1B"),
+        ("1A", "", ""),
+    ],
+)
+def test_the_key_has_the_history_that_some_night_shows(
+    states: str, nights: str, expected: str
+) -> None:
+    versions = known_versions(
+        [State(date(2025, 3, int(state[0])), FACTS[state[1]]) for state in states.split()],
+        [date(2025, 3, int(night)) for night in nights.split()],
+    )
+    starts = [(version.valid_from.day, version.facts) for version in versions]
+    assert starts == [(int(version[0]), FACTS[version[1]]) for version in expected.split()]
+    ends = [version.valid_to.day if version.valid_to else None for version in versions]
+    assert ends == [*(day for day, _ in starts[1:]), None][: len(starts)]
 
 
 def test_without_defects_only_gaps_in_the_registers_remain(tmp_path: Path) -> None:
