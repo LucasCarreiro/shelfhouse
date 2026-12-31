@@ -203,25 +203,30 @@ def test_each_check_catches_what_it_is_for(deliveries: HandmadeDeliveries, check
 
 
 @pytest.mark.parametrize(
-    ("change", "check"),
+    ("change", "check", "rows"),
     [
-        ("core.fct_sales set customer_key = null", "sales_use_the_version_of_their_day"),
-        ("core.fct_sales set customer_key = 'unregistered'", "sales_use_the_version_of_their_day"),
-        ("core.fct_sales set product_key = null", "sales_use_the_version_of_their_day"),
-        ("core.fct_sales set store_key = 'S99'", "sales_point_to_the_dimensions"),
-        ("core.fct_sales set rep_key = null", "sales_point_to_the_dimensions"),
-        ("core.dim_customer set valid_to = valid_from", "versions_follow_each_other"),
+        ("core.fct_sales set customer_key = null", "sales_use_the_version_of_their_day", 2),
+        (
+            "core.fct_sales set customer_key = 'unregistered'",
+            "sales_use_the_version_of_their_day",
+            1,
+        ),
+        ("core.fct_sales set product_key = null", "sales_use_the_version_of_their_day", 2),
+        ("core.fct_sales set store_key = 'S99'", "sales_point_to_the_dimensions", 2),
+        ("core.fct_sales set rep_key = null", "sales_point_to_the_dimensions", 2),
+        ("core.dim_customer set valid_to = valid_from", "versions_follow_each_other", 1),
     ],
 )
 def test_keys_and_versions_are_checked_from_every_side(
-    deliveries: HandmadeDeliveries, change: str, check: str
+    deliveries: HandmadeDeliveries, change: str, check: str, rows: int
 ) -> None:
+    deliveries.till_file("S01_2025-03-04.csv", till_line(product="000099"), total="159,80")
     deliveries.order_file("2025-03-05", order_event("A-1", "2025-03-05T12:00:00Z"))
     deliveries.build()
     with duckdb.connect(deliveries.database) as connection:
         connection.execute(f"update {change}")
         broken = connection.execute((SQL / "checks" / f"{check}.sql").read_text("utf-8")).fetchall()
-    assert broken
+    assert len(broken) == rows
 
 
 def test_every_till_row_ends_in_one_place(warehouse: duckdb.DuckDBPyConnection) -> None:

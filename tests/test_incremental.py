@@ -82,11 +82,9 @@ def test_a_load_only_builds_what_its_files_change(deliveries: HandmadeDeliveries
     assert rows["staging.order_events"] == 2
     assert rows["staging.till_lines"] == 0
     assert rows["core.fct_sales"] == 1
-    assert deliveries.rows("select document, count(*) from core.fct_sales group by all") == [
-        ("S01-2025-03-04-1-0001", 2),
-        ("B", 1),
-        ("A", 1),
-    ]
+    assert deliveries.rows(
+        "select document, count(*) from core.fct_sales group by document order by document"
+    ) == [("A", 1), ("B", 1), ("S01-2025-03-04-1-0001", 2)]
 
 
 def test_a_late_event_changes_a_day_already_loaded(deliveries: HandmadeDeliveries) -> None:
@@ -191,7 +189,7 @@ def test_other_queries_load_everything_again(deliveries: HandmadeDeliveries) -> 
     change_the_queries_of_the_last_load(deliveries.database)
     assert deliveries.build() == first
     assert deliveries.rows("select sum(total)::varchar from core.fct_sales") == [("159.80",)]
-    assert deliveries.rows("select number, files from meta.loads") == [(1, 7), (2, 7)]
+    assert deliveries.rows("select number, files from meta.loads order by number") == [(1, 7), (2, 7)]
     assert deliveries.rows("from duckdb_tables() where table_name = 'forgotten'") == []
     assert deliveries.build() == NOTHING_NEW
 
