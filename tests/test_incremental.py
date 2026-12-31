@@ -189,7 +189,10 @@ def test_other_queries_load_everything_again(deliveries: HandmadeDeliveries) -> 
     change_the_queries_of_the_last_load(deliveries.database)
     assert deliveries.build() == first
     assert deliveries.rows("select sum(total)::varchar from core.fct_sales") == [("159.80",)]
-    assert deliveries.rows("select number, files from meta.loads order by number") == [(1, 7), (2, 7)]
+    assert deliveries.rows("select number, files from meta.loads order by number") == [
+        (1, 7),
+        (2, 7),
+    ]
     assert deliveries.rows("from duckdb_tables() where table_name = 'forgotten'") == []
     assert deliveries.build() == NOTHING_NEW
 
