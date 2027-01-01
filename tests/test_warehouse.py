@@ -36,6 +36,7 @@ def test_layers_only_read_themselves_and_the_layer_below() -> None:
         "raw": set(),
         "staging": {"raw", "staging"},
         "core": {"staging", "core"},
+        "marts": {"core", "marts"},
     }
     for model in load_models():
         assert {name.partition(".")[0] for name in model.reads} <= allowed[model.layer], model.name
@@ -187,6 +188,7 @@ def test_a_till_file_with_an_unknown_name_stops_the_build(deliveries: HandmadeDe
 BREAKS = {
     "every_order_line_has_one_outcome": "delete from staging.order_lines",
     "every_till_row_has_one_outcome": "insert into staging.till_lines from staging.till_lines",
+    "marts_add_up_to_the_sales": "delete from marts.product_classes where position = 1",
     "register_files_have_the_known_columns": (
         "update raw.stores set code = 'store' where row_number = 1"
     ),
@@ -236,6 +238,9 @@ def test_each_check_catches_what_it_is_for(deliveries: HandmadeDeliveries, check
         ("core.fct_sales set store_key = 'S99'", "sales_point_to_the_dimensions", 2),
         ("core.fct_sales set rep_key = null", "sales_point_to_the_dimensions", 2),
         ("core.dim_customer set valid_to = valid_from", "versions_follow_each_other", 1),
+        ("marts.rep_results set sold = 0", "marts_add_up_to_the_sales", 1),
+        ("marts.rep_results set month = '2024-01-01'", "marts_add_up_to_the_sales", 2),
+        ("marts.customer_purchases set total = 0", "marts_add_up_to_the_sales", 1),
         ("staging.target_cells set rep_code = 'R99'", "targets_belong_to_one_rep", 3),
     ],
 )

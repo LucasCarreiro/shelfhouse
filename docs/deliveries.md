@@ -71,7 +71,7 @@ TOTAL;;494.500,00;443.500,00;521.500,00
 
 `key/sales.csv` has every line sold, with the right values, including the ones that no delivery lets anyone recover. `key/customers.csv` and `key/products.csv` have the history of the registers, and `key/targets.csv` the targets that count. `key/defects.csv` has each defect with its file, document and line. `shelfhouse grade` is the only command that opens them.
 
-`key/stopped.csv` has the day on which each lost customer stopped buying. No file says that, so it is not in the grade.
+`key/stopped.csv` has the day on which each lost customer stopped buying. No file says that, so it is not in the grade. [scripts/who_stopped.py](../scripts/who_stopped.py) uses it to measure how well the warehouse can guess.
 
 The key has what the files of the period can tell. An event that arrives after the last day is not in it, and neither is a change that no complete register shows.
 

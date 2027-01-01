@@ -55,6 +55,15 @@ def warehouse(chain: Chain) -> Iterator[duckdb.DuckDBPyConnection]:
         yield connection
 
 
+@pytest.fixture(scope="session")
+def long_chain(tmp_path_factory: pytest.TempPathFactory) -> Chain:
+    folder = tmp_path_factory.mktemp("long_chain")
+    period = Period(date(2024, 10, 20), date(2025, 11, 14))
+    generated = generate(folder / "deliveries", 3, period)
+    build(folder / "warehouse.duckdb", folder / "deliveries")
+    return Chain(folder / "deliveries", folder / "warehouse.duckdb", generated)
+
+
 @pytest.fixture
 def deliveries(tmp_path: Path) -> HandmadeDeliveries:
     return HandmadeDeliveries(tmp_path)

@@ -158,7 +158,7 @@ flowchart LR
     erp[ERP registers<br>CSV, every night] --> raw
     raw[raw<br>every line, as text] --> staging[staging<br>typed, repaired,<br>one outcome for each line]
     staging --> core[core<br>fct_sales<br>and 5 dimensions]
-    core --> checks{13 checks}
+    core --> checks{14 checks}
     checks -->|all pass| commit[(shelfhouse.duckdb)]
     checks -->|one fails| rollback[previous version stays]
     key[Answer key] --> grade

@@ -61,7 +61,7 @@ def test_loading_again_without_new_files_does_not_touch_the_warehouse(
     deliveries: HandmadeDeliveries,
 ) -> None:
     deliveries.till_file("S01_2025-03-04.csv", till_line(), total="159,80")
-    assert deliveries.build() == Load(files=8, units=7, checks=13)
+    assert deliveries.build() == Load(files=8, units=7, checks=14)
     before = deliveries.database.read_bytes()
     assert deliveries.build() == NOTHING_NEW
     assert deliveries.database.read_bytes() == before
@@ -120,7 +120,7 @@ def test_a_file_written_over_replaces_what_it_brought(deliveries: HandmadeDelive
     )
     deliveries.build()
     deliveries.order_file("2025-03-04", order_event("B-1", "2025-03-04T12:00:00Z", quantity=8))
-    assert deliveries.build() == Load(files=1, units=2, checks=13)
+    assert deliveries.build() == Load(files=1, units=2, checks=14)
     assert deliveries.rows(SALES) == [("B", 8, date(2025, 3, 4))]
 
 
@@ -144,7 +144,7 @@ def test_a_refused_load_is_tried_again(deliveries: HandmadeDeliveries) -> None:
         with pytest.raises(FailedCheckError, match="till_files_match_their_totals"):
             deliveries.build()
     deliveries.till_file("S01_2025-03-04.csv", till_line(), total="159,80")
-    assert deliveries.build() == Load(files=1, units=1, checks=13)
+    assert deliveries.build() == Load(files=1, units=1, checks=14)
 
 
 def test_an_interrupted_load_leaves_nothing_behind(
@@ -172,7 +172,7 @@ def test_until_leaves_later_files_for_another_load(deliveries: HandmadeDeliverie
         deliveries.till_file(f"S01_2025-03-{day}.csv", line, total="159,80")
     deliveries.build(until=date(2025, 3, 4))
     assert [row[2] for row in deliveries.rows(SALES)] == [date(2025, 3, 4)]
-    assert deliveries.build() == Load(files=1, units=1, checks=13)
+    assert deliveries.build() == Load(files=1, units=1, checks=14)
     assert deliveries.build(until=date(2025, 3, 4)) == NOTHING_NEW
     assert len(deliveries.rows(SALES)) == 2
 
@@ -269,7 +269,7 @@ def test_a_change_in_the_registers_reaches_only_the_sales_it_moves(
     deliveries.build()
     changed = customer(rep="R02", changed_on="2025-03-06")
     deliveries.register("customers", "2025-03-06", changed)
-    assert deliveries.build() == Load(files=1, units=2, checks=13)
+    assert deliveries.build() == Load(files=1, units=2, checks=14)
     assert deliveries.rows("select sold_on, customer_key from core.fct_sales order by all") == [
         (date(2025, 3, 4), "C00042@2024-01-01"),
         (date(2025, 3, 5), "C00042@2024-01-01"),

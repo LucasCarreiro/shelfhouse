@@ -119,6 +119,27 @@ def test_without_defects_only_gaps_in_the_registers_remain(tmp_path: Path) -> No
     assert planted == {Defect.UNKNOWN_PRODUCT, Defect.UNKNOWN_CUSTOMER}
 
 
+def test_customers_stop_buying_before_the_register_closes_them(long_chain: Chain) -> None:
+    stopped = {
+        row["customer_code"]: date.fromisoformat(row["stopped_on"])
+        for row in key_rows(long_chain.deliveries, "stopped")
+    }
+    silences = [
+        (date.fromisoformat(row["valid_from"]) - stopped[row["customer_code"]]).days
+        for row in key_rows(long_chain.deliveries, "customers")
+        if row["status"] == "inactive"
+    ]
+    assert len(stopped) > len(silences) > 20
+    assert min(silences) == 0
+    assert 90 < max(silences) <= 120
+    assert [
+        row
+        for row in key_rows(long_chain.deliveries, "sales")
+        if row["channel"] == "till"
+        and date.fromisoformat(row["sold_at"][:10]) >= stopped.get(row["customer_code"], date.max)
+    ] == []
+
+
 def test_sales_follow_the_calendar(tmp_path: Path) -> None:
     generate(tmp_path / "autumn", 3, Period(date(2024, 10, 1), date(2024, 12, 31)), NO_DEFECTS)
     receipts: defaultdict[date, set[str]] = defaultdict(set)

@@ -30,7 +30,7 @@ def test_generate_build_and_grade(tmp_path: Path, zone: str) -> None:
     assert "31 order files, 124 register files and 1 target sheet\n" in generated
     built = shelfhouse(tmp_path, "build", zone=zone)
     assert "core.fct_sales" in built
-    assert built.endswith("13 checks passed\n")
+    assert built.endswith("14 checks passed\n")
     assert shelfhouse(tmp_path, "build", zone=zone) == "nothing new\n"
     graded = shelfhouse(tmp_path, "grade", zone=zone)
     assert "customer versions" in graded

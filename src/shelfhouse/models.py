@@ -10,7 +10,7 @@ from importlib.resources.abc import Traversable
 import duckdb
 
 RAW = "raw"
-DERIVED_LAYERS = ("staging", "core")
+DERIVED_LAYERS = ("staging", "core", "marts")
 LAYERS = (RAW, *DERIVED_LAYERS)
 SALES_FEEDS = frozenset({"raw.till_rows", "raw.order_events"})
 
