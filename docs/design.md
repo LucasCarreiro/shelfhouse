@@ -13,6 +13,7 @@ shelfhouse makes that question answerable. The deliveries are synthetic, so the 
 | [Jaffle Shop](https://github.com/dbt-labs/jaffle-shop) and [jafgen](https://pypi.org/project/jafgen/) | The example project of dbt and its data generator | The data is clean on purpose, and different on each run |
 | [Contoso Data Generator](https://docs.sqlbi.com/contoso-data-generator/) | Orders of any size for the Contoso model, used in Power BI demonstrations | Made to have a finished model with a lot of rows |
 | [TPC-DI](https://www.tpc.org/tpcdi/) | A benchmark for data integration, with source files, a warehouse and an automated audit | The closest idea. It measures speed, on a specification of its own, and its audit runs queries over the result. Here each line has a known answer |
+| [OpenRetailScience](https://pypi.org/project/openretailscience/) | A Python library with RFM, cohorts and other analyses for retail, over a table of transactions | It starts where the transactions are right. Most of the work here is getting to that table, and keeping what each customer was on each day |
 
 ## Decisions
 
@@ -32,7 +33,7 @@ shelfhouse makes that question answerable. The deliveries are synthetic, so the 
 
 **6. Each line has exactly one outcome.** `staging.till_lines` and `staging.order_lines` keep all delivered lines, including repetitions, training receipts and files that were replaced. The filter comes later, in `core`, by the column `outcome`. The usual `where` in the first query is shorter, but then nobody can answer "where did this receipt go?".
 
-**7. An unknown product is still a sale.** An inner join with the register would drop 2,711 lines of the default data, worth 470,530.80, and the total would be wrong without an error. They stay, with a flag.
+**7. An unknown product is still a sale.** An inner join with the register would drop 2,660 lines of the default data, worth 457,027.90, and the total would be wrong without an error. They stay, with a flag.
 
 **8. The last version of an order is the last one sent.** An event can arrive after a newer one. Taking the last that arrived would bring cancelled orders back.
 
@@ -62,7 +63,7 @@ shelfhouse makes that question answerable. The deliveries are synthetic, so the 
 
 ### Loading
 
-**19. The thing that is replaced is a unit.** The common way to load a day is to add the rows with a date after the last load. With these files it goes wrong in both directions: orders that arrive late are never added, and orders cancelled after the invoice are never removed. In the two years, 294 of the 730 daily loads had to change older days, up to 10 days back, and adding only the rows of each day would end with 749 lines and 529,466.26 less than the right result.
+**19. The thing that is replaced is a unit.** The common way to load a day is to add the rows with a date after the last load. With these files it goes wrong in both directions: orders that arrive late are never added, and orders cancelled after the invoice are never removed. In the two years, 278 of the 730 daily loads had to change older days, up to 10 days back, and adding only the rows of each day would end with 699 lines and 532,962.43 less than the right result.
 
 A window that loads the last few days again needs someone to choose how many days. Here the file says what changed: a till file belongs to a store and a day, an event to an order, a register to a night. Everything ever delivered about those units is built again, and nothing else. It works because every rule for tills and orders looks at one unit at a time. A repeated event is searched inside its order and a repeated line inside its file, never in the whole table.
 
@@ -72,15 +73,35 @@ A window that loads the last few days again needs someone to choose how many day
 
 **22. The check finds the work.** A new version of a customer can change sales that were loaded long ago. `sales_use_the_version_of_their_day` is a check: it lists the sales whose key is not the one of the version valid on that day. Before the load it runs with the old sales and the new dimensions, and the sales it lists are the ones to build again. After the load it runs with the other checks and has to list none. There is one definition of what is right.
 
-**23. A file is its name and its content.** The date of a file changes when it is copied, and the name alone would miss a file that was corrected and sent again. The hash of 9,025 files takes 0.16 seconds. The list of loaded files is in the same transaction as the rows, so a load cannot be recorded without its data, or the other way around.
+**23. A file is its name and its content.** The date of a file changes when it is copied, and the name alone would miss a file that was corrected and sent again. The hash of 9,038 files takes 0.17 seconds. The list of loaded files is in the same transaction as the rows, so a load cannot be recorded without its data, or the other way around.
 
-**24. The queries are an input too.** If a rule changes, the units already loaded were built with the old rule, and a new load would mix the two. The hash of all queries is stored with each load. When it is different, everything is loaded again. This needs all the files, so if one of them left the folder the load is refused, and the warehouse stays as it was.
+**24. The queries are an input too.** If a rule changes, the units already loaded were built with the old rule, and a new load would mix the two. So the hash of the queries is stored with the load. There are two of them. When the queries that read the files change, everything has to be read again, and the load is refused if a file has left the folder. When any other query changes, the lines are already in `raw` as they were written, and every unit is built again from there, in 4 seconds for the two years. The first version had one hash for everything, and it asked for two years of files to change the limit of a class in the ABC curve.
+
+### Targets
+
+**25. The month that ended keeps its target.** A new sheet replaces the one before it, and the simple rule is to use the last one sent. But the last sheet sometimes changes a month whose result is already known. In the two years that happened 16 times, and in three of them a rep who had missed the target would have reached it. The day in the name of the file decides, the change is shown in `core.findings`, and nobody has to remember the conversation.
+
+**26. A month of a sheet is right or wrong as a whole.** When the total does not agree, one of the targets is wrong and nothing says which. The only repair is the one that arithmetic proves: a single target that, in thousands, explains the whole difference. If there are two candidates or none, the month is rejected and the sheet before it still counts.
+
+### Marts
+
+**27. A definition has one place.** Three of the five answers need to know who is a customer of whom, and what a purchase is. With a copy of the rule in each query, the reports of the same company would disagree. `marts.portfolio` and `marts.customer_purchases` have the rules, and the others read them.
+
+**28. Every month, not only the last.** A table with the classes and segments of today is smaller, but it cannot say what changed. Since the sales and the history are there, each month is calculated again in every load, all 24 in about 0.15 seconds. The dbt blog [does the same for RFM](https://docs.getdbt.com/blog/historical-user-segmentation), for the same reason.
+
+**29. Scores are counted, not cut.** `ntile(5)` is the usual function for RFM. It makes groups of the same size, so it separates customers that are equal, in an order that the database chooses, and two loads of the same files could disagree. Here the score counts how many customers are worse. Equal customers get equal scores, and the groups can have different sizes.
+
+**30. The risk is in days, not in the score.** The recency score of a customer depends on the others, so in a good month someone still has the lowest. Measured with the answer key, 8% of its warnings were right. A limit of 45 days had 53%. I expected the usual interval of each customer to do better than a fixed number. It had 60% in the default data, but on the four chains used to choose the rule neither was clearly better, so the simpler one stayed. [marts.md](marts.md#who-stopped-buying) has the comparison.
+
+**31. The marts are calculated twice.** The grade proves that the tables below them are right, and says nothing about the marts. Running the same SQL over the answer key would repeat the same mistake on both sides. So [tests/reference.py](../tests/reference.py) has the definitions again in plain Python, with loops, from the files of the key, and the tests compare every row of 14 months, the first and the last of them incomplete. It is slow and nobody would use it for a report, and that is fine for a reference.
+
+**32. Nothing is missing from the answers.** A rep without orders, a product without sales and a month without buyers are rows with zero. An inner join would leave them out, and they are often the reason for the question. Before each commit, a check compares the sums of three of the marts with the sales.
 
 ### Generating
 
-**25. A random stream for each thing.** The sales of store S01 on 4 March come from a generator seeded with exactly that: the seed, the store and the day. Adding a month to the period does not change the files already delivered, and planting more defects does not change what was sold. One stream for the whole program would be simpler, and any change would shuffle everything after it.
+**33. A random stream for each thing.** The sales of store S01 on 4 March come from a generator seeded with exactly that: the seed, the store and the day. Adding a month to the period does not change the files already delivered, and planting more defects does not change what was sold. One stream for the whole program would be simpler, and any change would shuffle everything after it.
 
-**26. The same bytes everywhere.** Amounts are integers in cents, and the random choices only use `random()`, sums and products, because functions such as `log` can differ in the last digit between systems. A test compares the hash of fifty days of files.
+**34. The same bytes everywhere.** Amounts are integers in cents, and the random choices only use `random()`, sums and products, because functions such as `log` can differ in the last digit between systems. A test compares the hash of fifty days of files.
 
 ## What the key found
 
@@ -92,5 +113,5 @@ Without the key those lines would have stayed among the rejected ones, with the 
 
 ## Next
 
-- Targets and stock, and the tables that answer questions about them: coverage of customers, target against result, ABC curve, RFM and cohorts.
+- The same reconciliation between all the layers, in one place, with a report.
 - A dictionary of the data and the lineage of each column, generated from the queries.
