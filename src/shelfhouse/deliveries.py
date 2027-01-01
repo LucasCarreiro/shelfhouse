@@ -11,6 +11,7 @@ FEEDS = {
     "customers": "erp/*/customers_*.csv",
     "till_rows": "tills/*/*.csv",
     "order_events": "orders/*.jsonl",
+    "targets": "targets/targets_*.csv",
 }
 DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 

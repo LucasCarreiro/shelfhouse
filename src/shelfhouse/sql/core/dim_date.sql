@@ -1,9 +1,28 @@
 with
+loaded as (
+    select
+        min(day) as first_day,
+        max(day) as last_day
+    from (
+        select exported_on as day
+        from staging.register_files
+        union all
+        select sold_on as day
+        from core.fct_sales
+    )
+),
+
 years as (
     select
-        date_trunc('year', min(sold_on))::date as first_day,
-        (date_trunc('year', max(sold_on)) + interval 1 year - interval 1 day)::date as last_day
-    from core.fct_sales
+        date_trunc('year', min(day))::date as first_day,
+        (date_trunc('year', max(day)) + interval 1 year - interval 1 day)::date as last_day
+    from (
+        select unnest([first_day, last_day]) as day
+        from loaded
+        union all
+        select month as day
+        from core.fct_targets
+    )
 ),
 
 days as (
@@ -26,6 +45,8 @@ described as (
 )
 
 select
-    *,
-    not is_weekend and not is_holiday as is_working_day
+    described.*,
+    not described.is_weekend and not described.is_holiday as is_working_day,
+    described.day between loaded.first_day and loaded.last_day as is_loaded
 from described
+cross join loaded

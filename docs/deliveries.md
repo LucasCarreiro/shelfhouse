@@ -2,7 +2,7 @@
 
 What `shelfhouse generate` writes, and what the warehouse does with each defect.
 
-The chain has 8 stores, 8 sales reps, 107 registered products and about 340 business customers. All names are invented. Sales follow the calendar: the day of the week, the month, the week after payday, Black Friday, the days before Christmas and a growth of 5% a year. Each category has its own season, a few products sell most of the amount, and customers come and go.
+The chain has 8 stores, 8 sales reps, 107 registered products and about 340 business customers. All names are invented. Sales follow the calendar: the day of the week, the month, the week after payday, Black Friday, the days before Christmas and a growth of 5% a year. Each category has its own season, a few products sell most of the amount, and customers come and go. A customer that leaves stops buying up to four months before someone closes it in the ERP.
 
 ## Till files
 
@@ -52,9 +52,26 @@ TOTAL,2
 - Customers change rep, kind, status and name. List prices go up 4% on 1 March.
 - Categories, regions and kinds of customer were typed by hand, with stray spaces and capitals.
 
+## Target sheets
+
+`targets/targets_2025-01-01.csv`: a spreadsheet of the sales manager, saved as CSV on the day in the name.
+
+```
+rep;name;2025-01;2025-02;2025-03
+R01;Aline Falcão;227.000,00;203.500,00;239.500,00
+R02;Bento Paiva;267.500,00;240.000,00;282.000,00
+TOTAL;;494.500,00;443.500,00;521.500,00
+```
+
+- There is a sheet every three months, with a column for each month. The months are only in the header.
+- The manager sometimes corrects the targets and sends the whole sheet again, with the day of the correction in the name. Months that are already over are in it too.
+- Numbers are written like in the till files. The last row, `TOTAL`, has the sum of each month.
+
 ## Answer key
 
-`key/sales.csv` has every line sold, with the right values, including the ones that no delivery lets anyone recover. `key/customers.csv` and `key/products.csv` have the history of the registers. `key/defects.csv` has each defect with its file, document and line. Only `shelfhouse grade` opens them.
+`key/sales.csv` has every line sold, with the right values, including the ones that no delivery lets anyone recover. `key/customers.csv` and `key/products.csv` have the history of the registers, and `key/targets.csv` the targets that count. `key/defects.csv` has each defect with its file, document and line. `shelfhouse grade` is the only command that opens them.
+
+`key/stopped.csv` has the day on which each lost customer stopped buying. No file says that, so it is not in the grade.
 
 The key has what the files of the period can tell. An event that arrives after the last day is not in it, and neither is a change that no complete register shows.
 
@@ -91,6 +108,13 @@ The key has what the files of the period can tell. An event that arrives after t
 | `cut_register` | The file ends anywhere, so customers seem to be gone | The `TOTAL` row is missing or its count is different | The register of that night is ignored. The next one shows what changed, and `changed_on` has the right day |
 | `late_registration` | A customer appears in the register up to 15 days after the first purchase | `since` is before the day in `changed_on` | The first version starts on `since`, and the sales already loaded find it |
 
+### Target sheets
+
+| Defect | What it looks like | Evidence | Result |
+| --- | --- | --- | --- |
+| `target_in_thousands` | The row of one rep is in thousands: `176,50` for 176.500,00 | The total of the month, which is right with exactly one of the targets times 1000 | The target is multiplied by 1000 |
+| `late_target` | A correction changes the target of a month that is already over | The day in the name of the file | Ignored. The target of a month is the one in the last sheet sent before it ended |
+
 ### Both tills and orders
 
 | Defect | What it looks like | Evidence | Result |
@@ -99,4 +123,4 @@ The key has what the files of the period can tell. An event that arrives after t
 | `unknown_product` | A product that is not in the register | The money was paid | Loaded with the flag, and the key `unregistered` |
 | `unknown_customer` | A customer that is not in the register | The money was paid | Loaded with the flag, and the key `unregistered` |
 
-Lines can also be rejected for `wrong_total`, `missing_product`, `unreadable_receipt`, `missing_date`, `missing_number` and `unknown_status`. The generator does not write such lines, but the tests do.
+Lines can also be rejected for `wrong_total`, `missing_product`, `unreadable_receipt`, `missing_date`, `missing_number` and `unknown_status`. The generator does not write such lines, but the tests do. When a month of a target sheet does not add up and no single target explains it, all the targets of that month in that sheet are rejected for `wrong_total`, and the ones of the sheet before it count. A sheet written entirely in thousands, total included, looks right and is loaded as it is.

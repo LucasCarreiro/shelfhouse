@@ -28,6 +28,8 @@ MANY_DEFECTS = Rates(
     decimal_comma_app=0.5,
     cut_register=0.1,
     late_registration=0.5,
+    target_in_thousands=0.8,
+    late_target=0.8,
 )
 
 
@@ -42,7 +44,7 @@ class Chain:
 def chain(tmp_path_factory: pytest.TempPathFactory) -> Chain:
     folder = tmp_path_factory.mktemp("chain")
     period = Period(date(2025, 2, 20), date(2025, 4, 10))
-    generated = generate(folder / "deliveries", 11, period, MANY_DEFECTS)
+    generated = generate(folder / "deliveries", 20, period, MANY_DEFECTS)
     build(folder / "warehouse.duckdb", folder / "deliveries")
     return Chain(folder / "deliveries", folder / "warehouse.duckdb", generated)
 

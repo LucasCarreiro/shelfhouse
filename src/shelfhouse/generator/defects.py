@@ -22,6 +22,8 @@ class Defect(StrEnum):
     DECIMAL_COMMA = "decimal_comma"
     CUT_REGISTER = "cut_register"
     LATE_REGISTRATION = "late_registration"
+    TARGET_IN_THOUSANDS = "target_in_thousands"
+    LATE_TARGET = "late_target"
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,6 +45,8 @@ class Rates:
     decimal_comma_app: float = 0.06
     cut_register: float = 0.004
     late_registration: float = 0.1
+    target_in_thousands: float = 0.3
+    late_target: float = 0.3
 
 
 NO_DEFECTS = Rates(*(0.0 for _ in Rates.__dataclass_fields__))

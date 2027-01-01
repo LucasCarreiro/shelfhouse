@@ -20,6 +20,7 @@ from shelfhouse.generator.randomness import around, chance, pick, stream
 WORKING_DAYS_PER_MONTH = 21
 TILLS_PER_STORE = 3
 EXPENSIVE = 20_000
+BUSIEST_ORDER_DAY = 2.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -124,10 +125,10 @@ def shelf_line(rng: Random, number: int, product: Product, day: date) -> Line:
 def take_orders(company: Company, seed: int, day: date) -> list[Order]:
     if not is_working_day(day):
         return []
-    factor = min(shopping_factor(day), 2.0) / WORKING_DAYS_PER_MONTH
+    factor = min(shopping_factor(day), BUSIEST_ORDER_DAY) / WORKING_DAYS_PER_MONTH
     orders: list[Order] = []
     for customer in company.customers:
-        if not customer.is_active(day):
+        if not customer.buys_on(day):
             continue
         rng = stream(seed, "orders", customer.code, day)
         if chance(rng, customer.orders_per_month * factor):

@@ -19,7 +19,7 @@ class Company:
     def regulars_on(self, day: date) -> dict[str, list[Customer]]:
         regulars: dict[str, list[Customer]] = {store.code: [] for store in self.stores}
         for customer in self.customers:
-            if customer.is_active(day):
+            if customer.buys_on(day):
                 regulars[customer.record_on(day).rep.store.code].append(customer)
         return regulars
 

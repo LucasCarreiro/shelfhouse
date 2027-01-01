@@ -23,6 +23,8 @@ MONTHLY_CHANCE_OF_ANOTHER_REP = 0.02
 MONTHLY_CHANCE_OF_ANOTHER_KIND = 0.003
 MONTHLY_CHANCE_OF_ANOTHER_NAME = 0.004
 MONTHLY_CHANCE_OF_A_USELESS_EDIT = 0.03
+LONGEST_SILENCE = 120
+SHORTEST_STAY = 15
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,14 +65,14 @@ class Customer:
     code: str
     since: date
     registered_on: date
-    left_on: date | None
+    stopped_on: date | None
     orders_per_month: float
     discount_percent: int
     usual_products: tuple[Product, ...]
     records: tuple[CustomerRecord, ...]
 
-    def is_active(self, day: date) -> bool:
-        return self.since <= day and (self.left_on is None or day < self.left_on)
+    def buys_on(self, day: date) -> bool:
+        return self.since <= day and (self.stopped_on is None or day < self.stopped_on)
 
     def record_on(self, day: date) -> CustomerRecord:
         for record in reversed(self.records):
@@ -137,7 +139,7 @@ def make_customer(
         code=code,
         since=start.since,
         registered_on=start.registered_on,
-        left_on=left_on,
+        stopped_on=stopping_day(seed, number, start.buys_from, left_on),
         orders_per_month=0.4 + 4 * size * size,
         discount_percent=pick(rng, (0, 5, 5, 8, 10, 12)),
         usual_products=tuple(pick(rng, products) for _ in range(8 + int(16 * rng.random()))),
@@ -155,6 +157,14 @@ def leaving_day(rng: Random, buys_from: date) -> date | None:
         if chance(rng, MONTHLY_CHANCE_OF_LEAVING):
             return months_later(buys_from, months)
     return None
+
+
+def stopping_day(seed: int, number: int, buys_from: date, left_on: date | None) -> date | None:
+    if left_on is None:
+        return None
+    silence = int(stream(seed, "silence", number).random() * LONGEST_SILENCE)
+    earliest = buys_from + timedelta(days=SHORTEST_STAY)
+    return min(left_on, max(left_on - timedelta(days=silence), earliest))
 
 
 def later_records(

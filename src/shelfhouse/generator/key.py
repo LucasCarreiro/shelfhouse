@@ -27,6 +27,8 @@ COLUMNS = {
     "defects": ("defect", "file", "document", "line"),
     "customers": ("customer_code", "valid_from", "valid_to", "kind", "rep_code", "status"),
     "products": ("product_code", "valid_from", "valid_to", "category", "list_price"),
+    "stopped": ("customer_code", "stopped_on"),
+    "targets": ("rep_code", "month", "target", "sent_on"),
 }
 
 
@@ -99,6 +101,12 @@ class AnswerKey:
 
     def add_product(self, code: str, versions: Iterable[Version]) -> None:
         self._add_versions("products", code, versions)
+
+    def add_stopped(self, customer_code: str, stopped_on: date) -> None:
+        self._writers["stopped"].writerow((customer_code, stopped_on))
+
+    def add_target(self, rep_code: str, month: date, target: int, sent_on: date) -> None:
+        self._writers["targets"].writerow((rep_code, month, plain_money(target), sent_on))
 
     def _add_versions(self, table: str, code: str, versions: Iterable[Version]) -> None:
         for version in versions:

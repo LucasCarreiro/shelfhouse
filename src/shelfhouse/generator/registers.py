@@ -27,6 +27,7 @@ class RegisterOffice:
     def __init__(self, company: Company, seed: int, rates: Rates, period: Period) -> None:
         self._company = company
         self._seed = seed
+        self._last_day = period.last
         self._complete_nights = {
             register: [
                 day
@@ -66,6 +67,8 @@ class RegisterOffice:
             if nights and customer.registered_on > customer.since:
                 file = f"customers_{nights[0]}.csv"
                 key.add_findings([Finding(Defect.LATE_REGISTRATION, file, customer.code)])
+            if customer.stopped_on and customer.stopped_on <= self._last_day:
+                key.add_stopped(customer.code, customer.stopped_on)
         for product in self._company.products:
             if product.registered:
                 key.add_product(product.code, self._versions_of(product))

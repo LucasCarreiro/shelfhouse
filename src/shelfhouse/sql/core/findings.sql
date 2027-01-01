@@ -74,6 +74,28 @@ in_registers as (
             and versions.first_seen_on = files.exported_on
             and files.is_complete
     where versions.is_late
+),
+
+in_target_cells as (
+    select
+        'target_in_thousands' as finding,
+        outcome,
+        file,
+        rep_code || strftime(month, ' %Y-%m') as document
+    from staging.target_cells
+    where was_in_thousands
+),
+
+in_late_targets as (
+    select
+        'late_target' as finding,
+        'ignored' as outcome,
+        cells.file,
+        cells.rep_code || strftime(cells.month, ' %Y-%m') as document
+    from staging.target_cells as cells
+    left join core.fct_targets as targets
+        on cells.rep_code = targets.rep_key and cells.month = targets.month
+    where cells.outcome = 'too_late' and cells.amount is distinct from targets.target
 )
 
 select distinct
@@ -96,4 +118,8 @@ from (
     from in_register_files
     union all by name
     from in_registers
+    union all by name
+    from in_target_cells
+    union all by name
+    from in_late_targets
 )

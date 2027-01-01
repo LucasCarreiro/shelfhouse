@@ -147,7 +147,7 @@ That is the rule for every repair: **something else in the delivery has to prove
 | a register with 200 customers instead of 338 | the last row, with the count, is missing | nobody left: the register of that night is ignored |
 | a customer first seen on 15 March, `since` 1 March | the register itself | the sales between the two dates find their customer |
 
-[docs/deliveries.md](docs/deliveries.md) describes the files and all 19 defects.
+[docs/deliveries.md](docs/deliveries.md) describes the files and all 21 defects.
 
 ## The warehouse
 
@@ -158,7 +158,7 @@ flowchart LR
     erp[ERP registers<br>CSV, every night] --> raw
     raw[raw<br>every line, as text] --> staging[staging<br>typed, repaired,<br>one outcome for each line]
     staging --> core[core<br>fct_sales<br>and 5 dimensions]
-    core --> checks{11 checks}
+    core --> checks{13 checks}
     checks -->|all pass| commit[(shelfhouse.duckdb)]
     checks -->|one fails| rollback[previous version stays]
     key[Answer key] --> grade

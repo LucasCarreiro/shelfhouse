@@ -32,7 +32,11 @@ def test_each_table_is_built_after_the_tables_it_reads() -> None:
 
 
 def test_layers_only_read_themselves_and_the_layer_below() -> None:
-    allowed = {"raw": set(), "staging": {"raw", "staging"}, "core": {"staging", "core"}}
+    allowed = {
+        "raw": set(),
+        "staging": {"raw", "staging"},
+        "core": {"staging", "core"},
+    }
     for model in load_models():
         assert {name.partition(".")[0] for name in model.reads} <= allowed[model.layer], model.name
 
@@ -101,7 +105,7 @@ def test_raw_rows_keep_the_number_of_their_line_in_the_file(
 
 
 def test_the_answer_key_is_not_needed_to_build(chain: Chain, tmp_path: Path) -> None:
-    for feed in ("erp", "tills", "orders"):
+    for feed in ("erp", "tills", "orders", "targets"):
         shutil.copytree(chain.deliveries / feed, tmp_path / "deliveries" / feed)
     build(tmp_path / "other.duckdb", tmp_path / "deliveries")
     assert tables_that_differ(tmp_path / "other.duckdb", chain.database) == []
@@ -165,6 +169,7 @@ def test_a_cut_register_does_not_stop_the_build(
         ("erp/2025/reps_2025-01-02.csv", r"erp/\*/reps_\*\.csv"),
         ("tills/2025/S01_2025-01-02.csv", r"tills/\*/\*\.csv"),
         ("orders/orders_2025-01-02.jsonl", r"orders/\*\.jsonl"),
+        ("targets/targets_2025-01-02.csv", r"targets/targets_\*\.csv"),
     ],
 )
 def test_a_missing_feed_is_named(deliveries: HandmadeDeliveries, file: str, feed: str) -> None:
@@ -190,6 +195,10 @@ BREAKS = {
     "sales_are_unique": "insert into core.fct_sales from core.fct_sales",
     "sales_point_to_the_dimensions": "delete from core.dim_date",
     "sales_use_the_version_of_their_day": "update core.dim_customer set valid_from = '2025-12-01'",
+    "target_sheets_have_the_known_columns": (
+        "update raw.targets set first_month = '01/2025' where row_number = 1"
+    ),
+    "targets_belong_to_one_rep": "insert into staging.target_cells from staging.target_cells",
     "till_files_have_the_known_columns": (
         "update raw.till_rows set total = 'amount' where row_number = 1"
     ),
@@ -227,6 +236,7 @@ def test_each_check_catches_what_it_is_for(deliveries: HandmadeDeliveries, check
         ("core.fct_sales set store_key = 'S99'", "sales_point_to_the_dimensions", 2),
         ("core.fct_sales set rep_key = null", "sales_point_to_the_dimensions", 2),
         ("core.dim_customer set valid_to = valid_from", "versions_follow_each_other", 1),
+        ("staging.target_cells set rep_code = 'R99'", "targets_belong_to_one_rep", 3),
     ],
 )
 def test_keys_and_versions_are_checked_from_every_side(

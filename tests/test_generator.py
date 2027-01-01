@@ -33,7 +33,7 @@ def test_the_same_seed_writes_the_same_bytes_on_every_machine(chain: Chain) -> N
     digest = hashlib.sha256()
     for name, content in sorted(contents(chain.deliveries).items()):
         digest.update(name.encode() + b"\0" + content)
-    assert digest.hexdigest() == "7ec59e8a5063f9d3d34a5c6b5c4e42c14faeffe6786ee394ca3ea729dfb4be0e"
+    assert digest.hexdigest() == "af7c7a2a70f104981747b2638776f411b9d6ff8b141c0b4021bfc6d730b9c9ef"
 
 
 def test_another_seed_writes_another_chain(tmp_path: Path) -> None:

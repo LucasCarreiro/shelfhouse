@@ -38,7 +38,7 @@ def test_several_loads_give_the_same_tables_as_one(
     files = sorted(
         (
             file
-            for feed in ("erp", "tills", "orders")
+            for feed in ("erp", "tills", "orders", "targets")
             for file in (chain.deliveries / feed).rglob("*.*")
         ),
         key=lambda file: file.stem.removesuffix("_2")[-10:],
@@ -61,7 +61,7 @@ def test_loading_again_without_new_files_does_not_touch_the_warehouse(
     deliveries: HandmadeDeliveries,
 ) -> None:
     deliveries.till_file("S01_2025-03-04.csv", till_line(), total="159,80")
-    assert deliveries.build() == Load(files=7, units=6, checks=11)
+    assert deliveries.build() == Load(files=8, units=7, checks=13)
     before = deliveries.database.read_bytes()
     assert deliveries.build() == NOTHING_NEW
     assert deliveries.database.read_bytes() == before
@@ -120,7 +120,7 @@ def test_a_file_written_over_replaces_what_it_brought(deliveries: HandmadeDelive
     )
     deliveries.build()
     deliveries.order_file("2025-03-04", order_event("B-1", "2025-03-04T12:00:00Z", quantity=8))
-    assert deliveries.build() == Load(files=1, units=2, checks=11)
+    assert deliveries.build() == Load(files=1, units=2, checks=13)
     assert deliveries.rows(SALES) == [("B", 8, date(2025, 3, 4))]
 
 
@@ -144,7 +144,7 @@ def test_a_refused_load_is_tried_again(deliveries: HandmadeDeliveries) -> None:
         with pytest.raises(FailedCheckError, match="till_files_match_their_totals"):
             deliveries.build()
     deliveries.till_file("S01_2025-03-04.csv", till_line(), total="159,80")
-    assert deliveries.build() == Load(files=1, units=1, checks=11)
+    assert deliveries.build() == Load(files=1, units=1, checks=13)
 
 
 def test_an_interrupted_load_leaves_nothing_behind(
@@ -172,7 +172,7 @@ def test_until_leaves_later_files_for_another_load(deliveries: HandmadeDeliverie
         deliveries.till_file(f"S01_2025-03-{day}.csv", line, total="159,80")
     deliveries.build(until=date(2025, 3, 4))
     assert [row[2] for row in deliveries.rows(SALES)] == [date(2025, 3, 4)]
-    assert deliveries.build() == Load(files=1, units=1, checks=11)
+    assert deliveries.build() == Load(files=1, units=1, checks=13)
     assert deliveries.build(until=date(2025, 3, 4)) == NOTHING_NEW
     assert len(deliveries.rows(SALES)) == 2
 
@@ -185,7 +185,7 @@ def change_the_queries_of_the_last_load(database: Path, part: str) -> None:
         connection.execute("drop table core.rejected_lines")
 
 
-@pytest.mark.parametrize(("part", "files"), [("raw", 7), ("derived", 0)])
+@pytest.mark.parametrize(("part", "files"), [("raw", 8), ("derived", 0)])
 def test_other_queries_build_everything_again(
     deliveries: HandmadeDeliveries, part: str, files: int
 ) -> None:
@@ -195,7 +195,7 @@ def test_other_queries_build_everything_again(
     assert deliveries.build() == replace(first, files=files)
     assert deliveries.rows("select sum(total)::varchar from core.fct_sales") == [("159.80",)]
     assert deliveries.rows("select number, files from meta.loads order by number") == [
-        (1, 7),
+        (1, 8),
         (2, files),
     ]
     assert deliveries.rows("from duckdb_tables() where table_name = 'forgotten'") == []
@@ -227,7 +227,7 @@ def test_other_rules_and_new_files_can_arrive_together(chain: Chain, tmp_path: P
     change_the_queries_of_the_last_load(database, "derived")
     later = [
         file
-        for feed in ("erp", "tills", "orders")
+        for feed in ("erp", "tills", "orders", "targets")
         for file in (chain.deliveries / feed).rglob("*.*")
         if file.stem.removesuffix("_2")[-10:] > "2025-03-20"
     ]
@@ -269,7 +269,7 @@ def test_a_change_in_the_registers_reaches_only_the_sales_it_moves(
     deliveries.build()
     changed = customer(rep="R02", changed_on="2025-03-06")
     deliveries.register("customers", "2025-03-06", changed)
-    assert deliveries.build() == Load(files=1, units=2, checks=11)
+    assert deliveries.build() == Load(files=1, units=2, checks=13)
     assert deliveries.rows("select sold_on, customer_key from core.fct_sales order by all") == [
         (date(2025, 3, 4), "C00042@2024-01-01"),
         (date(2025, 3, 5), "C00042@2024-01-01"),

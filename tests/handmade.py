@@ -25,6 +25,7 @@ REGISTERS = {
     ),
 }
 FIRST_NIGHT = "2025-01-02"
+FIRST_QUARTER = ("2025-01", "2025-02", "2025-03")
 
 
 def till_line(**changes: str) -> str:
@@ -102,6 +103,7 @@ class HandmadeDeliveries:
             self.register(name, FIRST_NIGHT, *rows)
         self.till_file(f"S01_{FIRST_NIGHT}.csv", total="0,00")
         self.order_file(FIRST_NIGHT)
+        self.target_sheet(FIRST_NIGHT, "R01;;1.000,00;1.000,00;1.000,00", totals=("1.000,00",) * 3)
 
     def write(self, name: str, content: str) -> None:
         path = self.folder / name
@@ -121,6 +123,16 @@ class HandmadeDeliveries:
     def order_file(self, day: str, *events: dict[str, Any]) -> None:
         content = "".join(json.dumps(event) + "\n" for event in events)
         self.write(f"orders/orders_{day}.jsonl", content)
+
+    def target_sheet(
+        self,
+        day: str,
+        *rows: str,
+        totals: tuple[str, ...],
+        months: tuple[str, ...] = FIRST_QUARTER,
+    ) -> None:
+        lines = (";".join(("rep", "name", *months)), *rows, ";".join(("TOTAL", "", *totals)))
+        self.write(f"targets/targets_{day}.csv", "\n".join(lines) + "\n")
 
     def build(self, until: date | None = None) -> Load:
         return build(self.database, self.folder, until)

@@ -91,9 +91,10 @@ def add_database(command: argparse.ArgumentParser) -> None:
 def run_generate(options: argparse.Namespace) -> int:
     out: Path = options.deliveries
     made = generate(out, options.seed, Period(options.start, options.end))
+    sheets = "1 target sheet" if made.target_files == 1 else f"{made.target_files:,} target sheets"
     print(
-        f"{out}: {made.till_files:,} till files, {made.order_files:,} order files "
-        f"and {made.register_files:,} register files"
+        f"{out}: {made.till_files:,} till files, {made.order_files:,} order files, "
+        f"{made.register_files:,} register files and {sheets}"
     )
     print(f"{out / 'key'}: {made.sales:,} lines sold and {made.defects:,} defects planted")
     return DONE
@@ -125,7 +126,11 @@ def describe(result: Grade) -> list[str]:
             ("", "expected", "loaded", "missing", "extra", "different"),
             [
                 (f"{r.part} {kind}", r.expected, r.loaded, r.missing, r.extra, r.different)
-                for kind, rows in (("lines", result.sales), ("versions", result.versions))
+                for kind, rows in (
+                    ("lines", result.sales),
+                    ("versions", result.versions),
+                    ("targets", result.targets),
+                )
                 for r in rows
             ],
         ),

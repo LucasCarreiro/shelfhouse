@@ -10,6 +10,7 @@ from shelfhouse.generator.key import AnswerKey
 from shelfhouse.generator.order_files import OrderDesk
 from shelfhouse.generator.registers import RegisterOffice
 from shelfhouse.generator.sales import is_open, ring_up, take_orders
+from shelfhouse.generator.targets import TargetDesk
 from shelfhouse.generator.till_files import StoreDay, export_tills
 
 __all__ = ["NO_DEFECTS", "Defect", "Finding", "Generated", "Period", "Rates", "generate"]
@@ -20,6 +21,7 @@ class Generated:
     till_files: int
     order_files: int
     register_files: int
+    target_files: int
     sales: int
     defects: int
 
@@ -32,8 +34,9 @@ def generate(out: Path, seed: int, period: Period, rates: Rates | None = None) -
     office = RegisterOffice(company, seed, rates, period)
     known_customers = office.known_customers()
     desk = OrderDesk(seed, rates, known_customers)
+    target_desk = TargetDesk(company, seed, rates, period)
 
-    till_files = order_files = register_files = 0
+    till_files = order_files = register_files = target_files = 0
     with AnswerKey(out / "key") as key:
         for day in period.days():
             regulars = company.regulars_on(day)
@@ -66,9 +69,17 @@ def generate(out: Path, seed: int, period: Period, rates: Rates | None = None) -
             write_files(out / "erp" / f"{day:%Y-%m}", files)
             register_files += len(files)
             key.add_findings(findings)
+
+            files, findings = target_desk.close_day(day)
+            write_files(out / "targets", files)
+            target_files += len(files)
+            key.add_findings(findings)
         desk.write_key(key)
         office.write_key(key)
-        return Generated(till_files, order_files, register_files, key.sales, key.defects)
+        target_desk.write_key(key)
+        return Generated(
+            till_files, order_files, register_files, target_files, key.sales, key.defects
+        )
 
 
 def write_files(directory: Path, files: Iterable[TextFile]) -> None:

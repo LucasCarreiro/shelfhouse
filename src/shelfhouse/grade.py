@@ -8,7 +8,7 @@ import duckdb
 from shelfhouse.models import SQL
 from shelfhouse.warehouse import open_warehouse
 
-KEY_TABLES = ("sales", "customers", "products", "defects")
+KEY_TABLES = ("sales", "customers", "products", "targets", "defects")
 
 
 class MissingKeyError(Exception):
@@ -59,12 +59,13 @@ class Amounts:
 class Grade:
     sales: tuple[RowsGrade, ...]
     versions: tuple[RowsGrade, ...]
+    targets: tuple[RowsGrade, ...]
     amounts: Amounts
     defects: tuple[DefectGrade, ...]
 
     @property
     def is_perfect(self) -> bool:
-        rows = [*self.sales, *self.versions]
+        rows = [*self.sales, *self.versions, *self.targets]
         return all(row.is_perfect for row in rows) and all(
             defect.is_perfect for defect in self.defects
         )
@@ -85,6 +86,7 @@ def grade(database: Path, deliveries: Path) -> Grade:
         return Grade(
             sales=tuple(RowsGrade(*row) for row in rows_of(connection, "sales")),
             versions=tuple(RowsGrade(*row) for row in rows_of(connection, "versions")),
+            targets=tuple(RowsGrade(*row) for row in rows_of(connection, "targets")),
             amounts=Amounts(*rows_of(connection, "amounts")[0]),
             defects=tuple(DefectGrade(*row) for row in rows_of(connection, "defects")),
         )

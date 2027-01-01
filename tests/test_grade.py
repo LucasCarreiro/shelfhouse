@@ -22,6 +22,7 @@ def test_the_warehouse_finds_every_sale_and_every_defect(chain: Chain) -> None:
     assert result.is_perfect
     assert {sales.part for sales in result.sales} == {"till", "order"}
     assert {versions.part for versions in result.versions} == {"customer", "product"}
+    assert [(targets.expected, targets.loaded) for targets in result.targets] == [(24, 24)]
     assert {defect.defect for defect in result.defects} == set(Defect)
     assert sum(defect.planted for defect in result.defects) == chain.generated.defects
 
@@ -82,6 +83,23 @@ def test_a_wrong_version_costs_points(
         assert not wrong.is_perfect
         assert getattr(wrong.versions[position], column) > 0
         assert wrong.versions[1 - position].is_perfect
+
+
+@pytest.mark.parametrize(
+    ("statement", "column"),
+    [
+        ("delete from core.fct_targets where rep_key = 'R01'", "missing"),
+        ("update core.fct_targets set rep_key = 'R09' where rep_key = 'R01'", "extra"),
+        ("update core.fct_targets set target = target + 1 where rep_key = 'R01'", "different"),
+        ("update core.fct_targets set sent_on = sent_on - 1 where rep_key = 'R01'", "different"),
+    ],
+)
+def test_a_wrong_target_costs_points(
+    chain: Chain, tmp_path: Path, statement: str, column: str
+) -> None:
+    wrong = grade_after(chain, tmp_path, statement)
+    assert not wrong.is_perfect
+    assert getattr(wrong.targets[0], column) == 3
 
 
 def test_missed_and_invented_defects_cost_points(chain: Chain, tmp_path: Path) -> None:
