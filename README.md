@@ -128,7 +128,7 @@ So the thing that is replaced is not a day. It is a **unit**: the files of one s
 - **The result does not depend on how the files arrive.** All at once, day by day or in a random order, the tables are the same, and [tests](tests/test_incremental.py) compare them row by row.
 - The queries are the same in both cases. None of them knows whether it is reading two years or one file.
 - A file is known by its name and its content, so loading twice does nothing, and a corrected file replaces what the old one brought. Loaded files can leave the folder.
-- When the queries themselves change, the next `build` loads everything again.
+- When a rule changes, the next `build` applies it to everything, from the rows already stored. The files can be gone.
 
 ## How a line gets into the sales
 

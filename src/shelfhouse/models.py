@@ -1,14 +1,17 @@
 import hashlib
 import json
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator, Sequence
 from dataclasses import dataclass
+from functools import cache
 from graphlib import TopologicalSorter
 from importlib.resources import files
 from importlib.resources.abc import Traversable
 
 import duckdb
 
-LAYERS = ("raw", "staging", "core")
+RAW = "raw"
+DERIVED_LAYERS = ("staging", "core")
+LAYERS = (RAW, *DERIVED_LAYERS)
 SALES_FEEDS = frozenset({"raw.till_rows", "raw.order_events"})
 
 SQL = files("shelfhouse") / "sql"
@@ -16,6 +19,12 @@ SQL = files("shelfhouse") / "sql"
 
 class BrokenModelError(Exception):
     pass
+
+
+@dataclass(frozen=True, slots=True)
+class Fingerprints:
+    raw: str
+    derived: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,7 +39,8 @@ class Model:
         return f"{self.layer}.{self.table}"
 
 
-def load_models() -> list[Model]:
+@cache
+def load_models() -> tuple[Model, ...]:
     with duckdb.connect() as parser:
         found = [
             Model(layer, table, query, tables_read_by(query, parser))
@@ -40,7 +50,7 @@ def load_models() -> list[Model]:
     return in_order(found)
 
 
-def in_order(found: list[Model]) -> list[Model]:
+def in_order(found: Sequence[Model]) -> tuple[Model, ...]:
     models = {model.name: model for model in found}
     for model in found:
         unknown = model.reads - models.keys()
@@ -49,10 +59,10 @@ def in_order(found: list[Model]) -> list[Model]:
                 f"{model.name} reads {', '.join(sorted(unknown))}, which do not exist"
             )
     order = TopologicalSorter({name: sorted(models[name].reads) for name in sorted(models)})
-    return [models[name] for name in order.static_order()]
+    return tuple(models[name] for name in order.static_order())
 
 
-def names_that_need_sales(models: list[Model]) -> set[str]:
+def names_that_need_sales(models: Sequence[Model]) -> set[str]:
     needy = set(SALES_FEEDS)
     for model in models:
         if model.reads & needy:
@@ -66,15 +76,19 @@ def read_queries(directory: Traversable) -> Iterator[tuple[str, str]]:
             yield file.name.removesuffix(".sql"), file.read_text("utf-8")
 
 
-def read_macros() -> str:
-    return (SQL / "macros.sql").read_text("utf-8")
+def read_macros() -> dict[str, str]:
+    return dict(read_queries(SQL / "macros"))
 
 
-def fingerprint(models: list[Model]) -> str:
-    digest = hashlib.sha256(read_macros().encode())
-    for model in models:
-        digest.update(f"\0{model.name}\0{model.query}".encode())
-    return digest.hexdigest()
+def fingerprints(models: Sequence[Model]) -> Fingerprints:
+    return Fingerprints(raw=digest_of(models, [RAW]), derived=digest_of(models, DERIVED_LAYERS))
+
+
+def digest_of(models: Sequence[Model], layers: Collection[str]) -> str:
+    macros = read_macros()
+    parts = [(layer, macros.get(layer, "")) for layer in layers]
+    parts += [(model.name, model.query) for model in models if model.layer in layers]
+    return hashlib.sha256(json.dumps(parts).encode()).hexdigest()
 
 
 def tables_read_by(query: str, parser: duckdb.DuckDBPyConnection) -> frozenset[str]:

@@ -1,14 +1,21 @@
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from enum import Enum, auto
 
 import duckdb
 
 from shelfhouse.deliveries import DeliveredFile
-from shelfhouse.models import LAYERS, SQL, Model, names_that_need_sales, read_macros
+from shelfhouse.models import LAYERS, RAW, SQL, Model, names_that_need_sales, read_macros
 
 FACT = "core.fct_sales"
 STALE_SALES = SQL / "checks" / "sales_use_the_version_of_their_day.sql"
+
+
+class Kept(Enum):
+    NOTHING = auto()
+    RAW_ROWS = auto()
+    EVERYTHING = auto()
 
 
 @dataclass(frozen=True, slots=True)
@@ -24,12 +31,12 @@ class Workshop:
         connection: duckdb.DuckDBPyConnection,
         models: Sequence[Model],
         arriving: Sequence[DeliveredFile],
-        from_scratch: bool,
+        kept: Kept,
     ) -> None:
-        self.raw = [model for model in models if model.layer == "raw"]
-        self.derived = [model for model in models if model.layer != "raw"]
-        self.kept_by_unit: set[str] = set()
-        self.from_scratch = from_scratch
+        self.raw = [model for model in models if model.layer == RAW]
+        self.derived = [model for model in models if model.layer != RAW]
+        self.replaced_by_unit: set[str] = set()
+        self.kept = kept
         self._arriving = arriving
         self._connection = connection
 
@@ -46,7 +53,7 @@ class Workshop:
         for model in self.derived:
             if model.name not in need_sales:
                 on_built(self._derive(model))
-        if not self.from_scratch:
+        if self.kept is Kept.EVERYTHING:
             self._find_sales_with_other_versions()
         for model in self.derived:
             if model.name in need_sales:
@@ -82,12 +89,14 @@ class Workshop:
 
     def _find_units_that_changed(self, model: Model) -> None:
         self._add_units(f"from fresh.arrived.{model.table}")
-        if not self.from_scratch:
+        if self.kept is Kept.EVERYTHING:
             self._add_units(f"from warehouse.{model.name} semi join fresh.arriving using (file)")
+        elif self.kept is Kept.RAW_ROWS:
+            self._add_units(f"from warehouse.{model.name}")
 
     def _show_units_that_changed(self, model: Model) -> None:
         query = f"from fresh.arrived.{model.table}"
-        if not self.from_scratch:
+        if self.kept is not Kept.NOTHING:
             query += f"""
                 union all by name
                 from warehouse.{model.name}
@@ -110,8 +119,8 @@ class Workshop:
         if "load_unit" not in {column[0] for column in columns}:
             self._connection.execute("use whole")
         else:
-            self.kept_by_unit.add(model.name)
-            if not self.from_scratch:
+            self.replaced_by_unit.add(model.name)
+            if self.kept is Kept.EVERYTHING:
                 whole += f" union all by name {self._unchanged(model.name)}"
         self._connection.execute(f"create table {fresh} as {model.query}")
         self._show_whole(model.name, whole)
@@ -141,6 +150,7 @@ class Workshop:
 
 def create_schemas(connection: duckdb.DuckDBPyConnection, catalog: str) -> None:
     connection.execute(f"use {catalog}")
+    macros = read_macros()
     for layer in LAYERS:
         connection.execute(f"create schema if not exists {layer}")
-    connection.execute(read_macros())
+        connection.execute(macros.get(layer, ""))

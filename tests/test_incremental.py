@@ -1,4 +1,5 @@
 import shutil
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 from random import Random
@@ -176,35 +177,72 @@ def test_until_leaves_later_files_for_another_load(deliveries: HandmadeDeliverie
     assert len(deliveries.rows(SALES)) == 2
 
 
-def change_the_queries_of_the_last_load(database: Path) -> None:
+def change_the_queries_of_the_last_load(database: Path, part: str) -> None:
     with duckdb.connect(database) as connection:
-        connection.execute("update meta.loads set queries = 'older'")
+        connection.execute(f"update meta.queries set {part} = 'older'")
         connection.execute("update core.fct_sales set total = 0")
         connection.execute("create table core.forgotten as select 1")
+        connection.execute("drop table core.rejected_lines")
 
 
-def test_other_queries_load_everything_again(deliveries: HandmadeDeliveries) -> None:
+@pytest.mark.parametrize(("part", "files"), [("raw", 7), ("derived", 0)])
+def test_other_queries_build_everything_again(
+    deliveries: HandmadeDeliveries, part: str, files: int
+) -> None:
     deliveries.till_file("S01_2025-03-04.csv", till_line(), total="159,80")
     first = deliveries.build()
-    change_the_queries_of_the_last_load(deliveries.database)
-    assert deliveries.build() == first
+    change_the_queries_of_the_last_load(deliveries.database, part)
+    assert deliveries.build() == replace(first, files=files)
     assert deliveries.rows("select sum(total)::varchar from core.fct_sales") == [("159.80",)]
     assert deliveries.rows("select number, files from meta.loads order by number") == [
         (1, 7),
-        (2, 7),
+        (2, files),
     ]
     assert deliveries.rows("from duckdb_tables() where table_name = 'forgotten'") == []
     assert deliveries.build() == NOTHING_NEW
 
 
-def test_other_queries_need_every_file_that_was_loaded(deliveries: HandmadeDeliveries) -> None:
+def test_another_way_to_read_the_files_needs_every_file(deliveries: HandmadeDeliveries) -> None:
     deliveries.till_file("S01_2025-03-04.csv", till_line(), total="159,80")
     deliveries.build()
-    change_the_queries_of_the_last_load(deliveries.database)
+    change_the_queries_of_the_last_load(deliveries.database, "raw")
     (deliveries.folder / "tills/2025/S01_2025-03-04.csv").unlink()
     with pytest.raises(LostFilesError, match=r"1 of them cannot be found, such as S01_2025-03-04"):
         deliveries.build()
     assert len(deliveries.rows(SALES)) == 1
+
+
+def test_other_rules_work_on_files_that_left_the_folder(chain: Chain, tmp_path: Path) -> None:
+    database, folder = tmp_path / "loads.duckdb", tmp_path / "deliveries"
+    shutil.copyfile(chain.database, database)
+    change_the_queries_of_the_last_load(database, "derived")
+    folder.mkdir()
+    assert build(database, folder).files == 0
+    assert tables_that_differ(database, chain.database) == []
+
+
+def test_other_rules_and_new_files_can_arrive_together(chain: Chain, tmp_path: Path) -> None:
+    database, folder = tmp_path / "loads.duckdb", tmp_path / "deliveries"
+    build(database, chain.deliveries, until=date(2025, 3, 20))
+    change_the_queries_of_the_last_load(database, "derived")
+    later = [
+        file
+        for feed in ("erp", "tills", "orders")
+        for file in (chain.deliveries / feed).rglob("*.*")
+        if file.stem.removesuffix("_2")[-10:] > "2025-03-20"
+    ]
+    deliver(chain, later, folder)
+    assert build(database, folder).files == len(later)
+    assert tables_that_differ(database, chain.database) == []
+
+
+def test_a_warehouse_of_an_older_program_is_loaded_again(deliveries: HandmadeDeliveries) -> None:
+    first = deliveries.build()
+    with duckdb.connect(deliveries.database) as connection:
+        connection.execute("drop table meta.queries")
+        connection.execute("alter table meta.loads add column queries varchar")
+    assert deliveries.build() == first
+    assert deliveries.rows("select number from meta.loads order by number") == [(1,), (2,)]
 
 
 def test_two_files_cannot_have_the_same_name(deliveries: HandmadeDeliveries) -> None:

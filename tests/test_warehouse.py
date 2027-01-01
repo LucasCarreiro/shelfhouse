@@ -13,9 +13,10 @@ from shelfhouse.models import (
     LAYERS,
     SQL,
     BrokenModelError,
-    fingerprint,
+    fingerprints,
     load_models,
     names_that_need_sales,
+    read_macros,
     read_queries,
     tables_read_by,
 )
@@ -42,15 +43,26 @@ def test_the_dimensions_with_a_history_are_ready_before_any_sale() -> None:
     assert not need_sales & {"core.dim_customer", "core.dim_product", "staging.record_versions"}
 
 
-def test_the_fingerprint_changes_with_any_query_or_macro(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_each_query_and_macro_changes_one_of_the_fingerprints(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     models = load_models()
-    prints = {fingerprint(models)}
+    usual = fingerprints(models)
+    seen = {usual}
     for position, model in enumerate(models):
         changed = replace(model, query=f"{model.query} limit 1")
-        prints.add(fingerprint([*models[:position], changed, *models[position + 1 :]]))
-    monkeypatch.setattr("shelfhouse.models.read_macros", lambda: "")
-    prints.add(fingerprint(models))
-    assert len(prints) == len(models) + 2
+        found = fingerprints([*models[:position], changed, *models[position + 1 :]])
+        assert (found.raw == usual.raw) == (model.layer != "raw")
+        assert (found.derived == usual.derived) == (model.layer == "raw")
+        seen.add(found)
+    for layer in ("raw", "staging"):
+        others = {name: text for name, text in read_macros().items() if name != layer}
+        monkeypatch.setattr("shelfhouse.models.read_macros", lambda macros=others: macros)
+        found = fingerprints(models)
+        assert (found.raw == usual.raw) == (layer != "raw")
+        assert (found.derived == usual.derived) == (layer == "raw")
+        monkeypatch.undo()
+    assert len(seen) == len(models) + 1
 
 
 def test_reading_ignores_names_defined_inside_the_query() -> None:
@@ -198,7 +210,7 @@ def test_each_check_catches_what_it_is_for(deliveries: HandmadeDeliveries, check
     with duckdb.connect(deliveries.database) as connection:
         assert run_checks(connection) == len(BREAKS)
         connection.execute(BREAKS[check])
-        with pytest.raises(FailedCheckError, match=f"^{check}: "):
+        with pytest.raises(FailedCheckError, match=f"(?m)^{check}: "):
             run_checks(connection)
 
 
