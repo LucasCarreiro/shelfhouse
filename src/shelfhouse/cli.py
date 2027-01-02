@@ -9,6 +9,7 @@ import duckdb
 from shelfhouse import __version__
 from shelfhouse.checks import FailedCheckError
 from shelfhouse.deliveries import AmbiguousFileError, MissingFeedError
+from shelfhouse.dictionary import write_dictionary
 from shelfhouse.generator import Period, generate
 from shelfhouse.grade import MissingKeyError, grade
 from shelfhouse.models import BrokenModelError
@@ -95,6 +96,13 @@ def parser() -> argparse.ArgumentParser:
     tracing.add_argument("column", help="such as marts.rep_results.sold")
     add_database(tracing)
     tracing.set_defaults(run=run_trace)
+
+    describing = commands.add_parser(
+        "dictionary", help="write a page for each layer, with every table and column"
+    )
+    describing.add_argument("--out", type=Path, default=Path("docs/dictionary"))
+    add_database(describing)
+    describing.set_defaults(run=run_dictionary)
     return root
 
 
@@ -151,4 +159,10 @@ def run_reconcile(options: argparse.Namespace) -> int:
 
 def run_trace(options: argparse.Namespace) -> int:
     print("\n".join(trace(options.database, options.column)))
+    return DONE
+
+
+def run_dictionary(options: argparse.Namespace) -> int:
+    for page in write_dictionary(options.database, options.out):
+        print(page.as_posix())
     return DONE
