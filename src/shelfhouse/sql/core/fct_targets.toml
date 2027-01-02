@@ -1,0 +1,8 @@
+about = "Each target that counts: the one in the last sheet sent before the month ended."
+key = ["rep_key", "month"]
+always = ["sent_on <= last_day(month)"]
+
+[columns]
+rep_key = { references = "core.dim_rep.rep_key" }
+month = { references = "core.dim_date.day" }
+target = "Amount to sell in the month."

@@ -7,7 +7,8 @@ import pytest
 
 from comparing import tables_that_differ
 from conftest import Chain
-from handmade import HandmadeDeliveries, order_event, till_line
+from handmade import EVERY_CHECK, HandmadeDeliveries, order_event, till_line
+from shelfhouse.checks import FailedCheckError, run_checks
 from shelfhouse.deliveries import MissingFeedError
 from shelfhouse.models import (
     LAYERS,
@@ -20,7 +21,7 @@ from shelfhouse.models import (
     read_queries,
     tables_read_by,
 )
-from shelfhouse.warehouse import FailedCheckError, build, run_checks
+from shelfhouse.warehouse import build
 
 
 def test_each_table_is_built_after_the_tables_it_reads() -> None:
@@ -37,6 +38,7 @@ def test_layers_only_read_themselves_and_the_layer_below() -> None:
         "staging": {"raw", "staging"},
         "core": {"staging", "core"},
         "marts": {"core", "marts"},
+        "audit": set(LAYERS),
     }
     for model in load_models():
         assert {name.partition(".")[0] for name in model.reads} <= allowed[model.layer], model.name
@@ -68,6 +70,23 @@ def test_each_query_and_macro_changes_one_of_the_fingerprints(
         assert (found.derived == usual.derived) == (layer == "raw")
         monkeypatch.undo()
     assert len(seen) == len(models) + 1
+
+
+def test_the_order_of_the_tables_does_not_change_the_fingerprints() -> None:
+    models = load_models()
+    assert fingerprints(models[::-1]) == fingerprints(models)
+
+
+def test_a_check_changes_the_fingerprint_of_the_rules(monkeypatch: pytest.MonkeyPatch) -> None:
+    models = load_models()
+    usual = fingerprints(models)
+    monkeypatch.setattr(
+        "shelfhouse.models.read_queries",
+        lambda directory: () if directory.name == "checks" else read_queries(directory),
+    )
+    changed = fingerprints(models)
+    assert changed.raw == usual.raw
+    assert changed.derived != usual.derived
 
 
 def test_reading_ignores_names_defined_inside_the_query() -> None:
@@ -127,7 +146,9 @@ def test_a_failed_check_leaves_the_previous_warehouse(deliveries: HandmadeDelive
     deliveries.till_file("S01_2025-03-04.csv", till_line(), total="159,80")
     deliveries.build()
     deliveries.order_file("2025-03-05", order_event("A-1", "2025-03-05T12:00:00Z", rep="R99"))
-    with pytest.raises(FailedCheckError, match="sales_point_to_the_dimensions"):
+    with pytest.raises(
+        FailedCheckError, match=r"core\.fct_sales: `rep_key` is in `core\.dim_rep\.rep_key`: 1 row"
+    ):
         deliveries.build()
     assert deliveries.rows("select channel from core.fct_sales") == [("till",)]
     assert deliveries.rows("select count(*) from raw.order_events") == [(0,)]
@@ -141,7 +162,7 @@ def test_a_code_registered_twice_stops_the_build(deliveries: HandmadeDeliveries)
         "10001,Pot,Cookware,2.00,2025-01-01",
     )
     with pytest.raises(
-        FailedCheckError, match="register=products, code=010001, exported_on=2025-03-04, copies=2"
+        FailedCheckError, match="exported_on=2025-03-04, product_code=010001, copies=2"
     ):
         deliveries.build()
 
@@ -188,23 +209,18 @@ def test_a_till_file_with_an_unknown_name_stops_the_build(deliveries: HandmadeDe
 BREAKS = {
     "every_order_line_has_one_outcome": "delete from staging.order_lines",
     "every_till_row_has_one_outcome": "insert into staging.till_lines from staging.till_lines",
-    "marts_add_up_to_the_sales": "delete from marts.product_classes where position = 1",
+    "files_add_up_to_the_sales": "delete from audit.movements where step = 'loaded'",
     "register_files_have_the_known_columns": (
         "update raw.stores set code = 'store' where row_number = 1"
     ),
-    "registers_have_unique_codes": "insert into staging.reps from staging.reps",
-    "sales_add_up": "update core.fct_sales set total = total + 1",
-    "sales_are_unique": "insert into core.fct_sales from core.fct_sales",
-    "sales_point_to_the_dimensions": "delete from core.dim_date",
     "sales_use_the_version_of_their_day": "update core.dim_customer set valid_from = '2025-12-01'",
     "target_sheets_have_the_known_columns": (
         "update raw.targets set first_month = '01/2025' where row_number = 1"
     ),
-    "targets_belong_to_one_rep": "insert into staging.target_cells from staging.target_cells",
     "till_files_have_the_known_columns": (
         "update raw.till_rows set total = 'amount' where row_number = 1"
     ),
-    "till_files_match_their_totals": "update staging.till_lines set total = total + 1",
+    "totals_agree": "update audit.totals set found = found + 1",
     "versions_follow_each_other": "insert into core.dim_product from core.dim_product",
 }
 
@@ -219,41 +235,34 @@ def test_each_check_catches_what_it_is_for(deliveries: HandmadeDeliveries, check
     deliveries.order_file("2025-03-05", order_event("A-1", "2025-03-05T12:00:00Z"))
     deliveries.build()
     with duckdb.connect(deliveries.database) as connection:
-        assert run_checks(connection) == len(BREAKS)
+        assert run_checks(connection) == EVERY_CHECK
         connection.execute(BREAKS[check])
         with pytest.raises(FailedCheckError, match=f"(?m)^{check}: "):
             run_checks(connection)
 
 
 @pytest.mark.parametrize(
-    ("change", "check", "rows"),
+    ("change", "problem"),
     [
-        ("core.fct_sales set customer_key = null", "sales_use_the_version_of_their_day", 2),
+        ("core.fct_sales set customer_key = null", "sales_use_the_version_of_their_day: 2 rows"),
         (
             "core.fct_sales set customer_key = 'unregistered'",
-            "sales_use_the_version_of_their_day",
-            1,
+            "sales_use_the_version_of_their_day: 1 row",
         ),
-        ("core.fct_sales set product_key = null", "sales_use_the_version_of_their_day", 2),
-        ("core.fct_sales set store_key = 'S99'", "sales_point_to_the_dimensions", 2),
-        ("core.fct_sales set rep_key = null", "sales_point_to_the_dimensions", 2),
-        ("core.dim_customer set valid_to = valid_from", "versions_follow_each_other", 1),
-        ("marts.rep_results set sold = 0", "marts_add_up_to_the_sales", 1),
-        ("marts.rep_results set month = '2024-01-01'", "marts_add_up_to_the_sales", 2),
-        ("marts.customer_purchases set total = 0", "marts_add_up_to_the_sales", 1),
-        ("staging.target_cells set rep_code = 'R99'", "targets_belong_to_one_rep", 3),
+        ("core.fct_sales set product_key = null", "sales_use_the_version_of_their_day: 2 rows"),
+        ("core.dim_customer set valid_to = valid_from", "versions_follow_each_other: 1 row"),
     ],
 )
 def test_keys_and_versions_are_checked_from_every_side(
-    deliveries: HandmadeDeliveries, change: str, check: str, rows: int
+    deliveries: HandmadeDeliveries, change: str, problem: str
 ) -> None:
     deliveries.till_file("S01_2025-03-04.csv", till_line(product="000099"), total="159,80")
     deliveries.order_file("2025-03-05", order_event("A-1", "2025-03-05T12:00:00Z"))
     deliveries.build()
     with duckdb.connect(deliveries.database) as connection:
         connection.execute(f"update {change}")
-        broken = connection.execute((SQL / "checks" / f"{check}.sql").read_text("utf-8")).fetchall()
-    assert len(broken) == rows
+        with pytest.raises(FailedCheckError, match=f"(?m)^{problem}$"):
+            run_checks(connection)
 
 
 def test_every_till_row_ends_in_one_place(warehouse: duckdb.DuckDBPyConnection) -> None:

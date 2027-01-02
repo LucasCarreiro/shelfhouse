@@ -1,0 +1,31 @@
+about = "Each active customer in each month, with the recency, frequency and amount of the last 12 months."
+key = ["month", "customer_code"]
+
+[columns]
+rep_key = { references = "core.dim_rep.rep_key" }
+purchases = "Number of purchases in the 12 months."
+bought = "What the customer bought in the 12 months."
+
+[columns.last_purchase_on]
+about = "Day of the last purchase in the 12 months."
+empty_when = "purchases = 0"
+
+[columns.days_without_buying]
+about = "Days from the last purchase to the last day of the month."
+empty_when = "purchases = 0"
+
+[columns.recency]
+about = "Score of the last purchase, from 1 to 5: 1 + 5 × the share of customers that are worse."
+empty_when = "purchases = 0"
+
+[columns.frequency]
+about = "Score of the number of purchases, from 1 to 5."
+empty_when = "purchases = 0"
+
+[columns.amount]
+about = "Score of the amount, from 1 to 5."
+empty_when = "purchases = 0"
+
+[columns.segment]
+about = "Group of the customer. The rules are in [marts.md](../marts.md#rfm-martscustomer_segments)."
+values = ["new", "at risk", "quiet", "best", "steady"]

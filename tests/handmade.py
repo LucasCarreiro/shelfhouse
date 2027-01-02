@@ -5,7 +5,11 @@ from typing import Any
 
 import duckdb
 
+from shelfhouse.checks import Checked
+from shelfhouse.models import SQL, load_models, read_queries
 from shelfhouse.warehouse import Load, build
+
+EVERY_CHECK = Checked(contracts=len(load_models()), checks=len(list(read_queries(SQL / "checks"))))
 
 HEADER = (
     "record;till;cashier;receipt;line;sold_at;product;description;customer;"

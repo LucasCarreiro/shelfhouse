@@ -1,0 +1,7 @@
+about = "Each product in each complete register."
+key = ["exported_on", "product_code"]
+
+[columns]
+product_code = "Code of the product, with six digits."
+product_name = "Name of the product."
+category = "Category of the product, always with the same spelling."

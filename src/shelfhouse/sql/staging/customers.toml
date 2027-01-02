@@ -1,0 +1,12 @@
+about = "Each customer in each complete register."
+key = ["exported_on", "customer_code"]
+
+[columns]
+customer_code = "Code of the customer, always written as `C00042`."
+customer_name = "Name of the customer."
+kind = "Kind of business, always with the same spelling."
+rep_code = "Rep who visits the customer."
+
+[columns.status]
+about = "If the company still sells to the customer."
+values = ["active", "inactive"]

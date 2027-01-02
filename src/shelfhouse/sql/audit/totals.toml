@@ -1,0 +1,23 @@
+about = "Each total that is known from two places, and has to be the same."
+key = ["total", "part"]
+
+[columns]
+part = "File or month of the comparison."
+found = "The total in the warehouse, in the table that is compared."
+
+[columns.total]
+about = "What is compared."
+values = [
+    "sum of the day in the till files", "customers in the last register", "products in the last register",
+    "sold in rep_results", "bought in customer_purchases", "sold in product_classes",
+    "customers in rep_coverage", "customers in customer_segments",
+]
+
+[columns.expected]
+about = "The total in the file, or in the table below."
+may_be_empty = "The file ends before its total."
+
+[columns.explanation]
+about = "Why the two can be different."
+values = ["rejected lines", "cut file"]
+may_be_empty = "Nothing explains a difference, so there cannot be one."

@@ -1,0 +1,54 @@
+about = "Each event of an order, and whether it is the last version of the order."
+key = ["file", "row_number"]
+
+[columns]
+delivered_on = "Day of the file in which the event arrived."
+
+[columns.event_id]
+about = "Number that the app gave to the event."
+may_be_empty = "The app did not send it."
+
+[columns.sent_at]
+about = "When the app sent the event, in the time of the company."
+may_be_empty = "The app did not send it."
+
+[columns.status]
+about = "State of the order: `placed`, `invoiced` or `cancelled`. Any other is rejected."
+may_be_empty = "The app did not send it."
+
+[columns.order_number]
+about = "Number of the order."
+may_be_empty = "The app did not send it."
+
+[columns.placed_at]
+about = "When the customer ordered, in the time of the company."
+may_be_empty = "The app did not send it."
+
+[columns.invoiced_at]
+about = "When the order was invoiced, in the time of the company."
+may_be_empty = "The order is not invoiced."
+
+[columns.written_customer]
+about = "Code of the customer as it was typed."
+may_be_empty = "The app did not send it."
+
+[columns.rep_code]
+about = "Rep who took the order."
+may_be_empty = "The app did not send it."
+
+[columns.store_code]
+about = "Store that sends the goods."
+may_be_empty = "The app did not send it."
+
+[columns.lines]
+about = "The products of the order, in JSON."
+may_be_empty = "The app did not send them."
+
+[columns.outcome]
+about = "What became of the event. Only the last version of an order can be a `sale`."
+values = ["sale", "open", "cancelled", "superseded", "repeated", "rejected"]
+
+[columns.event_flag]
+about = "What was wrong with the delivery of the event."
+values = ["repeated_event", "late_event"]
+may_be_empty = "Nothing was wrong."

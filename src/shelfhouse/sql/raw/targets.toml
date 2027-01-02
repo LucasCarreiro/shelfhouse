@@ -1,0 +1,14 @@
+about = "Each row of the target sheets, with the header and the total."
+key = ["file", "row_number"]
+
+[columns]
+file = "Name of the file."
+row_number = "Number of the line in the file, as in a text editor. The header is 1."
+load_unit = "Name of the file, which is replaced as a whole."
+
+[as_written]
+rep = "Code of the rep. `TOTAL` in the last row."
+name = "Name of the rep."
+first_month = "Target of the first month of the sheet. The month is in the header."
+second_month = "Target of the second month."
+third_month = "Target of the third month."

@@ -1,0 +1,11 @@
+about = "Each rep in each month, and how many of their customers placed an order."
+key = ["month", "rep_key"]
+always = ["with_orders + only_in_stores + without_purchases = customers"]
+
+[columns]
+rep_key = { references = "core.dim_rep.rep_key" }
+customers = "Customers of the rep on the last day of the month."
+with_orders = "The ones with an invoiced order in the month."
+only_in_stores = "The ones that only bought in a store."
+without_purchases = "The ones that bought nothing."
+coverage = "Customers with orders divided by all the customers of the rep."

@@ -1,0 +1,22 @@
+about = "Each rep in each month, with what they sold and how much of the target that is."
+key = ["month", "rep_key"]
+
+[columns]
+month = "Month of the orders, by its first day."
+rep_key = { about = "Rep who took the orders.", references = "core.dim_rep.rep_key" }
+sold = "What the rep sold in the month. Zero if nothing."
+
+[columns.target]
+may_be_empty = "The rep has no target in the month."
+
+[columns.target_to_date]
+about = "Part of the target for the working days already loaded."
+empty_when = "target is null"
+
+[columns.achieved]
+about = "Amount sold divided by the target."
+empty_when = "target is null or target = 0"
+
+[columns.achieved_to_date]
+about = "Amount sold divided by the target to date."
+empty_when = "target is null or target_to_date = 0"

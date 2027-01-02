@@ -1,3 +1,4 @@
+import time
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -6,26 +7,29 @@ from pathlib import Path
 
 import duckdb
 
+from shelfhouse.checks import NOTHING_CHECKED, Checked, run_checks
 from shelfhouse.deliveries import FEEDS, DeliveredFile, MissingFeedError, find_files
 from shelfhouse.models import (
+    AUDIT,
     DERIVED_LAYERS,
     LAYERS,
-    SQL,
     Fingerprints,
+    Model,
     fingerprints,
     load_models,
-    read_queries,
 )
 from shelfhouse.workshop import Built, Kept, Workshop, create_schemas
-
-SHOWN_ROWS = 5
 
 
 class LostFilesError(Exception):
     pass
 
 
-class FailedCheckError(Exception):
+class MissingWarehouseError(Exception):
+    pass
+
+
+class OutdatedWarehouseError(Exception):
     pass
 
 
@@ -33,10 +37,10 @@ class FailedCheckError(Exception):
 class Load:
     files: int
     units: int
-    checks: int
+    checked: Checked
 
 
-NOTHING_NEW = Load(files=0, units=0, checks=0)
+NOTHING_NEW = Load(files=0, units=0, checked=NOTHING_CHECKED)
 
 
 def build(
@@ -64,22 +68,38 @@ def build(
         connection.begin()
         try:
             replace_tables(connection, workshop)
+            for model in models:
+                if model.layer == AUDIT:
+                    on_built(write_table(connection, model))
             units = workshop.count_units()
             record_load(connection, queries, len(arriving), units)
-            checks = run_checks(connection)
+            checked = run_checks(connection)
         except BaseException:
             connection.rollback()
             raise
         connection.commit()
-    return Load(len(arriving), units, checks)
+    return Load(len(arriving), units, checked)
 
 
 @contextmanager
 def open_warehouse(database: Path, read_only: bool = False) -> Iterator[duckdb.DuckDBPyConnection]:
+    if read_only and not database.is_file():
+        raise MissingWarehouseError(f"there is no warehouse in {database}")
     with duckdb.connect() as connection:
         connection.execute("set python_enable_replacements = false")
         mode = "read_only" if read_only else "read_write"
         connection.execute(f"attach '{quoted(database)}' as warehouse ({mode})")
+        yield connection
+
+
+@contextmanager
+def read_warehouse(database: Path) -> Iterator[duckdb.DuckDBPyConnection]:
+    with open_warehouse(database, read_only=True) as connection:
+        if what_can_be_kept(connection, fingerprints(load_models())) is not Kept.EVERYTHING:
+            raise OutdatedWarehouseError(
+                f"{database} was built with other queries, and `shelfhouse build` updates it"
+            )
+        connection.execute("use warehouse")
         yield connection
 
 
@@ -150,6 +170,13 @@ def replace_tables(connection: duckdb.DuckDBPyConnection, workshop: Workshop) ->
         connection.execute(f"insert into {model.name} by name from {fresh}")
 
 
+def write_table(connection: duckdb.DuckDBPyConnection, model: Model) -> Built:
+    started = time.perf_counter()
+    connection.execute(f"create or replace table {model.name} as {model.query}")
+    row = connection.execute(f"select count(*) from {model.name}").fetchone()
+    return Built(model.name, row[0] if row else 0, time.perf_counter() - started)
+
+
 def record_load(
     connection: duckdb.DuckDBPyConnection, queries: Fingerprints, files: int, units: int
 ) -> None:
@@ -175,22 +202,3 @@ def record_load(
     )
     connection.execute("create or replace table meta.queries (raw varchar, derived varchar)")
     connection.execute("insert into meta.queries values ($1, $2)", [queries.raw, queries.derived])
-
-
-def run_checks(connection: duckdb.DuckDBPyConnection) -> int:
-    checks = list(read_queries(SQL / "checks"))
-    problems = []
-    for name, query in checks:
-        result = connection.execute(query)
-        columns = [column[0] for column in result.description or []]
-        broken = result.fetchall()
-        if broken:
-            shown = [
-                ", ".join(f"{column}={value}" for column, value in zip(columns, row, strict=True))
-                for row in broken[:SHOWN_ROWS]
-            ]
-            count = "1 row" if len(broken) == 1 else f"{len(broken):,} rows"
-            problems.append("\n  ".join((f"{name}: {count}", *shown)))
-    if problems:
-        raise FailedCheckError("\n".join(problems))
-    return len(checks)

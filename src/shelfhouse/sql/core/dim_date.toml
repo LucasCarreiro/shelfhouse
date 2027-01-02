@@ -1,0 +1,15 @@
+about = "Each day of the years with sales or targets."
+key = ["day"]
+
+[columns]
+day = "The day."
+year = "Year."
+quarter = "Quarter, from 1 to 4."
+month = "Month, by its first day."
+month_name = "Name of the month."
+weekday = "Day of the week, from 1 on Monday to 7 on Sunday."
+weekday_name = "Name of the day of the week."
+is_weekend = "Saturday or Sunday."
+is_holiday = "1 January or 25 December, when nothing is sold."
+is_working_day = "Not a weekend and not a holiday. Orders are only invoiced on these days."
+is_loaded = "The day is between the first and the last one in the files."

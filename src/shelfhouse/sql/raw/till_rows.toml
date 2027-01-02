@@ -1,0 +1,22 @@
+about = "Each row of the till files, with the header."
+key = ["file", "row_number"]
+
+[columns]
+file = "Name of the file."
+row_number = "Number of the line in the file, as in a text editor. The header is 1."
+load_unit = "Store and day. Everything about them is built again when one of their files arrives."
+
+[as_written]
+record = "`L` in a line of a receipt and `T` in the last row, which has the totals of the day."
+till = "Number of the till in the store."
+cashier = "Code of the cashier. `TRAIN` in training mode."
+receipt = "Number of the receipt. It starts again every day in every till."
+line = "Number of the line in the receipt."
+sold_at = "Day and time in the clock of the till."
+product = "Code of the product. A spreadsheet can take its first zeros away."
+description = "Name of the product in the till."
+customer = "Code of the customer, when the cashier typed it."
+quantity = "Units, negative in a return. In the last row, the number of lines."
+unit_price = "Price of a unit, before the discount."
+discount = "Discount on the whole line."
+total = "Amount paid for the line. In the last row, the sum of the day."

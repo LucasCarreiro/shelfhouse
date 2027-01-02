@@ -1,0 +1,7 @@
+about = "Each sales rep in each complete register."
+key = ["exported_on", "rep_code"]
+
+[columns]
+rep_code = "Code of the rep."
+rep_name = "Name of the rep."
+store_code = "Store where the rep works."

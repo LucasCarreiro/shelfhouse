@@ -1,0 +1,8 @@
+about = "Each event of the order files."
+key = ["file", "row_number"]
+
+[columns]
+file = "Name of the file."
+row_number = "Number of the line in the file."
+event = "The event in JSON, with the whole order as it was at that moment."
+load_unit = "Number of the order, which is built again when one of its events arrives. An event without a number has the name of the file."

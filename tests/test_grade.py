@@ -6,7 +6,8 @@ import pytest
 
 from conftest import Chain
 from shelfhouse.generator import Defect
-from shelfhouse.grade import Grade, MissingKeyError, MissingWarehouseError, grade
+from shelfhouse.grade import Grade, MissingKeyError, grade
+from shelfhouse.warehouse import MissingWarehouseError
 
 
 def grade_after(chain: Chain, folder: Path, statement: str) -> Grade:

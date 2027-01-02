@@ -1,0 +1,21 @@
+about = "Each period in which the rep, the kind and the status of a customer stayed the same."
+key = ["customer_key"]
+always = ["valid_from < valid_to", "is_current = (valid_to = '9999-12-31')"]
+
+[columns]
+customer_key = "Customer and first day of the version, such as `C00042@2025-03-04`. `walk-in` is a sale without a customer, and `unregistered` a code that is not in the register."
+customer_name = "Name of the customer. A correction changes it in all the versions."
+is_current = "This is the version of today."
+
+[columns.customer_code]
+about = "Code of the customer, always written as `C00042`."
+empty_when = "customer_key in ('walk-in', 'unregistered')"
+
+[columns.rep_key]
+references = "core.dim_rep.rep_key"
+
+[columns.status]
+values = ["active", "inactive", "unknown"]
+
+[columns.customer_since]
+empty_when = "customer_key in ('walk-in', 'unregistered')"

@@ -1,0 +1,13 @@
+about = "Each row of the registers of stores, with the header and the total."
+key = ["file", "row_number"]
+
+[columns]
+file = "Name of the file."
+row_number = "Number of the line in the file, as in a text editor. The header is 1."
+load_unit = "Name of the file, which is replaced as a whole."
+
+[as_written]
+code = "Code of the store. `TOTAL` in the last row."
+town = "Town of the store. In the last row, the number of stores."
+region = "Region, typed by hand."
+open_on_sundays = "`True` or `False`."

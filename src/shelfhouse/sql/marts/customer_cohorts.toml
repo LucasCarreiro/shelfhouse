@@ -1,0 +1,11 @@
+about = "Each group of customers with the same month of first purchase, in each month since then, and how many bought."
+key = ["cohort", "month"]
+always = ["buyers <= customers", "months_later > 0 or buyers = customers"]
+
+[columns]
+cohort = "Month of the first purchase, by its first day."
+months_later = "Months from the first purchase to this one."
+customers = "Customers of the cohort."
+buyers = "Customers of the cohort that bought in this month."
+bought = "What the customers of the cohort bought in this month."
+retention = "Buyers divided by the customers of the cohort."

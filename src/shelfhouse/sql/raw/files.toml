@@ -1,0 +1,14 @@
+about = "Each file that was loaded."
+key = ["file"]
+
+[columns]
+file = "Name of the file."
+digest = "SHA-256 of the content. Another one means that the file was written again."
+
+[columns.feed]
+about = "What the file brings."
+values = ["stores", "products", "reps", "customers", "till_rows", "order_events", "targets"]
+
+[columns.load_unit]
+about = "What is built again when the file arrives. An order file has none, because each of its events belongs to an order."
+empty_when = "feed = 'order_events'"

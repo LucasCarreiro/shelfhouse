@@ -6,7 +6,15 @@ from enum import Enum, auto
 import duckdb
 
 from shelfhouse.deliveries import DeliveredFile
-from shelfhouse.models import LAYERS, RAW, SQL, Model, names_that_need_sales, read_macros
+from shelfhouse.models import (
+    LAYERS,
+    PREPARED_LAYERS,
+    RAW,
+    SQL,
+    Model,
+    names_that_need_sales,
+    read_macros,
+)
 
 FACT = "core.fct_sales"
 STALE_SALES = SQL / "checks" / "sales_use_the_version_of_their_day.sql"
@@ -34,7 +42,7 @@ class Workshop:
         kept: Kept,
     ) -> None:
         self.raw = [model for model in models if model.layer == RAW]
-        self.derived = [model for model in models if model.layer != RAW]
+        self.derived = [model for model in models if model.layer in PREPARED_LAYERS]
         self.replaced_by_unit: set[str] = set()
         self.kept = kept
         self._arriving = arriving

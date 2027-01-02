@@ -1,0 +1,33 @@
+about = "Each line sold, in a till or in an invoiced order."
+key = ["channel", "document", "line"]
+always = [
+    "quantity * unit_price - discount = total",
+    "(rep_key = 'no-rep') = (channel = 'till')",
+    "(customer_key = 'walk-in') = (customer_code is null and channel = 'till')",
+]
+
+[columns]
+document = "Receipt (store, day, till and number) or number of the order."
+line = "Number of the line in the document."
+sold_on = { about = "Day of the sale, in the time of the company.", references = "core.dim_date.day" }
+store_key = { about = "Store that sold it or that sends the goods.", references = "core.dim_store.store_key" }
+rep_key = { about = "Rep who took the order, or `no-rep` in a till.", references = "core.dim_rep.rep_key" }
+customer_key = { about = "Version of the customer on the day of the sale, or `walk-in` or `unregistered`.", references = "core.dim_customer.customer_key" }
+product_key = { about = "Version of the product on the day of the sale, or `unregistered`.", references = "core.dim_product.product_key" }
+total = "Amount paid for the line."
+load_unit = "Store and day, or number of the order. All their lines are replaced together."
+
+[columns.channel]
+about = "Where it was sold."
+values = ["till", "order"]
+
+[columns.sold_at]
+about = "Day and time of the sale."
+empty_when = "list_contains(flags, 'wrong_clock')"
+
+[columns.customer_code]
+may_be_empty = "Nobody said who the customer is."
+
+[columns.flags]
+about = "What was wrong in the line and was repaired, or is not in the registers."
+values = ["month_first_date", "wrong_clock", "lost_zeros", "missing_quantity", "price_without_decimals", "customer_code_format", "decimal_comma", "unknown_product", "unknown_customer"]

@@ -1,0 +1,14 @@
+about = "Each period in which nothing that matters changed in the record of a customer or a product."
+key = ["register", "code", "valid_from"]
+always = ["valid_from < valid_to"]
+
+[columns]
+code = "Customer or product."
+first_seen_on = "Night of the first register with this version."
+valid_from = "First day of the version."
+valid_to = "First day after the version. The last version ends on 9999-12-31."
+is_late = "The record came after the day from which it says it is valid."
+
+[columns.register]
+about = "Register of the record."
+values = ["customers", "products"]

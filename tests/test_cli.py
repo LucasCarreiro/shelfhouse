@@ -3,6 +3,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import duckdb
 import pytest
 
 from handmade import HandmadeDeliveries, till_line
@@ -30,11 +31,12 @@ def test_generate_build_and_grade(tmp_path: Path, zone: str) -> None:
     assert "31 order files, 124 register files and 1 target sheet\n" in generated
     built = shelfhouse(tmp_path, "build", zone=zone)
     assert "core.fct_sales" in built
-    assert built.endswith("14 checks passed\n")
+    assert built.endswith("38 contracts and 9 checks passed\n")
     assert shelfhouse(tmp_path, "build", zone=zone) == "nothing new\n"
     graded = shelfhouse(tmp_path, "grade", zone=zone)
     assert "customer versions" in graded
     assert "repeated_line" in graded
+    assert "sold in rep_results" in shelfhouse(tmp_path, "reconcile", zone=zone)
 
 
 def test_a_failed_check_has_its_own_status(
@@ -44,13 +46,37 @@ def test_a_failed_check_has_its_own_status(
     arguments = ["--deliveries", str(deliveries.folder), "--database", str(deliveries.database)]
     assert main(["build", *arguments]) == FAILED
     error = capsys.readouterr().err
-    assert "till_files_match_their_totals" in error
+    assert "totals_agree" in error
     assert "left as it was" in error
+
+
+def test_totals_that_do_not_agree_have_the_same_status(
+    deliveries: HandmadeDeliveries, capsys: pytest.CaptureFixture[str]
+) -> None:
+    deliveries.build()
+    with duckdb.connect(deliveries.database) as connection:
+        connection.execute("update audit.totals set found = 5 where total = 'sold in rep_results'")
+    assert main(["reconcile", "--database", str(deliveries.database)]) == FAILED
+    printed = capsys.readouterr()
+    assert "sold in rep_results" in printed.out
+    assert printed.err.startswith("totals_agree: 1 row\n")
+
+
+@pytest.mark.parametrize("arguments", [["reconcile"]])
+def test_a_warehouse_of_other_queries_has_to_be_built_again(
+    deliveries: HandmadeDeliveries, capsys: pytest.CaptureFixture[str], arguments: list[str]
+) -> None:
+    deliveries.build()
+    with duckdb.connect(deliveries.database) as connection:
+        connection.execute("update meta.queries set derived = 'older'")
+    assert main([*arguments, "--database", str(deliveries.database)]) == UNUSABLE
+    assert "built with other queries" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(
     ("arguments", "message"),
     [
+        (["reconcile"], "no warehouse in shelfhouse.duckdb"),
         (["build", "--deliveries", "nowhere"], "there is no folder nowhere"),
         (["grade", "--deliveries", "nowhere"], "no answer key"),
         (["generate", "--start", "2025-02-01", "--end", "2025-01-01"], "before the first day"),

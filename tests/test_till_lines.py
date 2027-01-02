@@ -4,7 +4,7 @@ from decimal import Decimal
 import pytest
 
 from handmade import HEADER, HandmadeDeliveries, till_line
-from shelfhouse.warehouse import FailedCheckError
+from shelfhouse.checks import FailedCheckError
 
 SALES = """
     select sold_on, sold_at, product_code, customer_code, quantity, unit_price, total, flags
@@ -224,9 +224,7 @@ def test_a_file_that_disagrees_with_its_own_total_stops_the_build(
     deliveries: HandmadeDeliveries,
 ) -> None:
     deliveries.till_file("S01_2025-03-04.csv", till_line(), total="200,00")
-    with pytest.raises(
-        FailedCheckError, match=r"till_files_match_their_totals: 1 row\b"
-    ) as failure:
+    with pytest.raises(FailedCheckError, match=r"totals_agree: 1 row\b") as failure:
         deliveries.build()
     assert "S01_2025-03-04.csv" in str(failure.value)
 

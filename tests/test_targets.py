@@ -4,7 +4,7 @@ from decimal import Decimal
 import pytest
 
 from handmade import HandmadeDeliveries
-from shelfhouse.warehouse import FailedCheckError
+from shelfhouse.checks import FailedCheckError
 
 JANUARY, FEBRUARY, MARCH = (date(2025, month, 1) for month in (1, 2, 3))
 SECOND_QUARTER = ("2025-04", "2025-05", "2025-06")
@@ -134,7 +134,7 @@ def test_a_rep_that_is_repeated_or_unknown_stops_the_build(
 ) -> None:
     april(deliveries, *((rep, "1.000,00") for rep in reps), total="2.000,00")
     with pytest.raises(
-        FailedCheckError, match=f"targets_belong_to_one_rep.*\n.*rep_code={reps[1]}"
+        FailedCheckError, match=f"staging.target_cells: .*rep_(code|key).*\n.*rep_code={reps[1]}"
     ):
         deliveries.build()
 

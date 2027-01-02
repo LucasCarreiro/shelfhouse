@@ -1,0 +1,8 @@
+about = "Each receipt or order of a registered customer."
+key = ["channel", "document", "customer_code"]
+always = ["is_purchase = (total > 0)"]
+
+[columns]
+month = "Month of the sale, by its first day."
+total = "Amount paid for the document."
+is_purchase = "The total is above zero. A receipt with only a return is not a purchase."

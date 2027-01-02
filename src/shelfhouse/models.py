@@ -1,7 +1,8 @@
 import hashlib
 import json
+import tomllib
 from collections.abc import Collection, Iterator, Sequence
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from functools import cache
 from graphlib import TopologicalSorter
 from importlib.resources import files
@@ -9,8 +10,12 @@ from importlib.resources.abc import Traversable
 
 import duckdb
 
+from shelfhouse.contracts import BrokenContractError, Contract, parse_contract
+
 RAW = "raw"
-DERIVED_LAYERS = ("staging", "core", "marts")
+PREPARED_LAYERS = ("staging", "core", "marts")
+AUDIT = "audit"
+DERIVED_LAYERS = (*PREPARED_LAYERS, AUDIT)
 LAYERS = (RAW, *DERIVED_LAYERS)
 SALES_FEEDS = frozenset({"raw.till_rows", "raw.order_events"})
 
@@ -33,6 +38,7 @@ class Model:
     table: str
     query: str
     reads: frozenset[str]
+    contract: Contract
 
     @property
     def name(self) -> str:
@@ -43,7 +49,7 @@ class Model:
 def load_models() -> tuple[Model, ...]:
     with duckdb.connect() as parser:
         found = [
-            Model(layer, table, query, tables_read_by(query, parser))
+            Model(layer, table, query, tables_read_by(query, parser), read_contract(layer, table))
             for layer in LAYERS
             for table, query in read_queries(SQL / layer)
         ]
@@ -76,18 +82,39 @@ def read_queries(directory: Traversable) -> Iterator[tuple[str, str]]:
             yield file.name.removesuffix(".sql"), file.read_text("utf-8")
 
 
+def read_contract(layer: str, table: str) -> Contract:
+    try:
+        return parse_contract((SQL / layer / f"{table}.toml").read_text("utf-8"))
+    except (BrokenContractError, FileNotFoundError, tomllib.TOMLDecodeError) as problem:
+        raise BrokenModelError(
+            f"the contract of {layer}.{table} cannot be used: {problem}"
+        ) from None
+
+
 def read_macros() -> dict[str, str]:
     return dict(read_queries(SQL / "macros"))
 
 
 def fingerprints(models: Sequence[Model]) -> Fingerprints:
-    return Fingerprints(raw=digest_of(models, [RAW]), derived=digest_of(models, DERIVED_LAYERS))
+    promises = [
+        *sorted((model.name, json.dumps(asdict(model.contract))) for model in models),
+        *read_queries(SQL / "checks"),
+    ]
+    return Fingerprints(
+        raw=digest(queries_of(models, [RAW])),
+        derived=digest([*queries_of(models, DERIVED_LAYERS), *promises]),
+    )
 
 
-def digest_of(models: Sequence[Model], layers: Collection[str]) -> str:
+def queries_of(models: Sequence[Model], layers: Collection[str]) -> list[tuple[str, str]]:
     macros = read_macros()
-    parts = [(layer, macros.get(layer, "")) for layer in layers]
-    parts += [(model.name, model.query) for model in models if model.layer in layers]
+    return [
+        *((layer, macros.get(layer, "")) for layer in layers),
+        *sorted((model.name, model.query) for model in models if model.layer in layers),
+    ]
+
+
+def digest(parts: Sequence[object]) -> str:
     return hashlib.sha256(json.dumps(parts).encode()).hexdigest()
 
 

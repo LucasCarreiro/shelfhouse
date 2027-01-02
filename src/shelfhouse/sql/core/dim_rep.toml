@@ -1,0 +1,6 @@
+about = "Each sales rep as they are now, and a row for what the stores sell without one."
+key = ["rep_key"]
+
+[columns.store_key]
+references = "core.dim_store.store_key"
+empty_when = "rep_key = 'no-rep'"

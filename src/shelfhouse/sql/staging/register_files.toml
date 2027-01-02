@@ -1,0 +1,16 @@
+about = "Each register that the ERP sent, and whether it is complete."
+key = ["file"]
+
+[columns]
+load_unit = "Name of the file, which is replaced as a whole."
+exported_on = "Night of the register, from the name of the file."
+rows_received = "Records in the file."
+is_complete = "The last row is there, and the file has the number of records it says. The others are ignored."
+
+[columns.register]
+about = "Which of the registers of the ERP it is."
+values = ["stores", "products", "reps", "customers"]
+
+[columns.rows_announced]
+about = "Number of records in the last row."
+may_be_empty = "The file ends before the last row."

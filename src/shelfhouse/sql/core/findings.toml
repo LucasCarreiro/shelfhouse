@@ -1,0 +1,27 @@
+about = "Each defect that was recognized, repaired or not."
+key = ["finding", "outcome", "file", "document", "line"]
+
+[columns.finding]
+about = "Kind of defect. They are described in [deliveries.md](../deliveries.md#defects)."
+values = [
+    "conflicting_copies", "customer_code_format", "cut_file", "cut_register", "decimal_comma", "late_event",
+    "late_registration", "late_target", "lost_zeros", "missing_date", "missing_number", "missing_product",
+    "missing_quantity", "month_first_date", "price_without_decimals", "repeated_event", "repeated_file",
+    "repeated_line", "target_in_thousands", "training_receipt", "unknown_customer", "unknown_product",
+    "unknown_status", "unreadable_amounts", "unreadable_receipt", "wrong_clock", "wrong_total",
+]
+
+[columns.outcome]
+about = "What became of the line, event, target or file with the defect."
+values = [
+    "backdated", "cancelled", "ignored", "incomplete", "open", "rejected", "repeated", "sale", "superseded",
+    "target", "too_late", "training",
+]
+
+[columns.document]
+about = "Receipt, order, event, customer, or rep and month."
+may_be_empty = "The defect is in the whole file, or the document could not be read."
+
+[columns.line]
+about = "Number of the line in the document."
+may_be_empty = "The defect is not in a line."

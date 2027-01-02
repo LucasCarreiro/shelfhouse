@@ -1,0 +1,14 @@
+about = "Each row of the registers of products, with the header and the total."
+key = ["file", "row_number"]
+
+[columns]
+file = "Name of the file."
+row_number = "Number of the line in the file, as in a text editor. The header is 1."
+load_unit = "Name of the file, which is replaced as a whole."
+
+[as_written]
+code = "Code of the product. `TOTAL` in the last row."
+name = "Name of the product. In the last row, the number of products."
+category = "Category, typed by hand."
+list_price = "Price of a unit without discounts."
+changed_on = "Day on which someone last saved the record, with or without a change."

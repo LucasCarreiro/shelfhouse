@@ -1,0 +1,12 @@
+about = "Each month with something loaded, which is a row in all the answers."
+key = ["month"]
+always = ["first_day <= last_day", "working_days_loaded <= working_days"]
+
+[columns]
+first_day = "First day loaded."
+last_day = "Last day loaded. The answers of the month are the ones of the end of this day."
+is_complete = "All the days of the month are loaded."
+working_days = "Working days of the month."
+working_days_loaded = "Working days of the month that are loaded."
+year_from = "First of the 12 months that end in this one."
+has_full_year = "The 12 months that end in this one are all loaded."

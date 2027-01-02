@@ -1,0 +1,59 @@
+about = "Each product of each event of an order, and what became of it."
+key = ["file", "row_number", "line"]
+
+[columns.document]
+may_be_empty = "The app did not send the number of the order."
+
+[columns.line]
+about = "Number of the line in the order."
+may_be_empty = "The app did not send it."
+
+[columns.store_code]
+may_be_empty = "The app did not send it."
+
+[columns.rep_code]
+may_be_empty = "The app did not send it."
+
+[columns.sold_on]
+about = "Day of the invoice, in the time of the company."
+may_be_empty = "The order is not invoiced."
+
+[columns.sold_at]
+may_be_empty = "The order is not invoiced."
+
+[columns.product_code]
+about = "Product, with six digits."
+may_be_empty = "The app did not send it."
+
+[columns.customer_code]
+about = "Customer who bought, always written as `C00042`."
+may_be_empty = "The app did not send it."
+
+[columns.quantity]
+about = "Units, negative in a return."
+may_be_empty = "The app did not send it."
+
+[columns.unit_price]
+about = "Price of a unit, before the discount."
+may_be_empty = "It could not be read."
+
+[columns.discount]
+about = "Discount on the whole line."
+may_be_empty = "It could not be read."
+
+[columns.total]
+about = "Amount of the line: quantity times price, without the discount."
+may_be_empty = "One of the values could not be read."
+
+[columns.outcome]
+about = "What became of the line. Only `sale` goes to the sales."
+values = ["sale", "open", "cancelled", "superseded", "repeated", "rejected"]
+
+[columns.rejected_for]
+about = "Why the line was refused."
+values = ["missing_number", "unknown_status", "unreadable_amounts", "missing_product", "missing_date"]
+empty_when = "outcome <> 'rejected'"
+
+[columns.flags]
+about = "What was wrong in the line and could be repaired."
+values = ["decimal_comma", "customer_code_format"]

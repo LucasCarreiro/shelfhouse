@@ -1,0 +1,16 @@
+about = "Each row of the registers of customers, with the header and the total."
+key = ["file", "row_number"]
+
+[columns]
+file = "Name of the file."
+row_number = "Number of the line in the file, as in a text editor. The header is 1."
+load_unit = "Name of the file, which is replaced as a whole."
+
+[as_written]
+code = "Code of the customer. `TOTAL` in the last row."
+name = "Name of the customer. In the last row, the number of customers."
+kind = "Kind of business, typed by hand."
+rep = "Code of the rep who visits the customer."
+status = "`active` or `inactive`."
+since = "Day on which the customer started to buy."
+changed_on = "Day on which someone last saved the record, with or without a change."

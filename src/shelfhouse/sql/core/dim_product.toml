@@ -1,0 +1,15 @@
+about = "Each period in which the list price of a product stayed the same."
+key = ["product_key"]
+always = ["valid_from < valid_to", "is_current = (valid_to = '9999-12-31')"]
+
+[columns]
+product_key = "Product and first day of the version, such as `010001@2025-03-01`. `unregistered` is a code that is not in the register."
+product_name = "Name of the product. A correction changes it in all the versions."
+is_current = "This is the version of today."
+
+[columns.product_code]
+about = "Code of the product, with six digits."
+empty_when = "product_key = 'unregistered'"
+
+[columns.list_price]
+empty_when = "product_key = 'unregistered'"

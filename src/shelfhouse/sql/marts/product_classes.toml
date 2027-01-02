@@ -1,0 +1,18 @@
+about = "Each product in each month, and its place in the ABC curve of the last 12 months."
+key = ["month", "product_code"]
+always = ["position > 0", "share_so_far is null or share_so_far between 0 and 1"]
+
+[columns]
+position = "Place of the product, from the one that sold most."
+product_code = "Product that was in the register on the last day of the month or was sold in the 12 months."
+product_name = "Name of the product."
+category = "Category of the product."
+sold = "What was sold of the product in the 12 months."
+
+[columns.share_so_far]
+about = "Share of everything sold that this product and the ones before it make."
+may_be_empty = "Nothing was sold in the 12 months."
+
+[columns.class]
+about = "A while the products before have less than 80% of the amount, B while they have less than 95%, and C."
+values = ["A", "B", "C"]

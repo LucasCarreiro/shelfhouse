@@ -1,0 +1,8 @@
+about = "Each store in each complete register."
+key = ["exported_on", "store_code"]
+
+[columns]
+store_code = "Code of the store."
+town = "Town of the store."
+region = "Region of the store, always with the same spelling."
+open_on_sundays = "If the store opens on Sundays."

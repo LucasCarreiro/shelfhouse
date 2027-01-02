@@ -1,0 +1,15 @@
+about = "Each step of each file: the lines it brought, the ones that were left out and why, and the ones that arrived in `core`."
+key = ["file", "step"]
+always = ["step in ('delivered', 'loaded', 'repaired') or lines < 0"]
+
+[columns]
+lines = "Lines of receipts or orders, or targets. Negative when they are left out."
+amount = "Sum of their amounts, as far as they can be read."
+
+[columns.flow]
+about = "What the file brings."
+values = ["tills", "orders", "targets"]
+
+[columns.step]
+about = "`delivered` is counted in `raw` and `loaded` in `core`. `repaired` changes the amount and not the lines. The others are the outcomes in `staging`, and `replaced` is a target that a later sheet changed."
+values = ["delivered", "repaired", "superseded", "training", "repeated", "rejected", "open", "cancelled", "too_late", "replaced", "loaded"]

@@ -2,17 +2,25 @@ import argparse
 import sys
 from collections.abc import Sequence
 from datetime import date
-from decimal import Decimal
 from pathlib import Path
 
 import duckdb
 
 from shelfhouse import __version__
+from shelfhouse.checks import FailedCheckError
 from shelfhouse.deliveries import AmbiguousFileError, MissingFeedError
 from shelfhouse.generator import Period, generate
-from shelfhouse.grade import Grade, MissingKeyError, MissingWarehouseError, grade
+from shelfhouse.grade import MissingKeyError, grade
 from shelfhouse.models import BrokenModelError
-from shelfhouse.warehouse import NOTHING_NEW, FailedCheckError, LostFilesError, build
+from shelfhouse.reconciliation import reconcile
+from shelfhouse.reports import describe_grade, describe_reconciliation
+from shelfhouse.warehouse import (
+    NOTHING_NEW,
+    LostFilesError,
+    MissingWarehouseError,
+    OutdatedWarehouseError,
+    build,
+)
 from shelfhouse.workshop import Built
 
 DONE = 0
@@ -36,6 +44,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
         MissingKeyError,
         MissingWarehouseError,
         OSError,
+        OutdatedWarehouseError,
         ValueError,
         duckdb.Error,
     ) as problem:
@@ -73,6 +82,12 @@ def parser() -> argparse.ArgumentParser:
     add_deliveries(grading)
     add_database(grading)
     grading.set_defaults(run=run_grade)
+
+    reconciling = commands.add_parser(
+        "reconcile", help="follow the lines and the amounts from the files to the marts"
+    )
+    add_database(reconciling)
+    reconciling.set_defaults(run=run_reconcile)
     return root
 
 
@@ -109,73 +124,19 @@ def run_build(options: argparse.Namespace) -> int:
         print("nothing new")
     else:
         print(f"{load.files:,} files loaded, {load.units:,} units replaced")
-        print(f"{load.checks} checks passed")
+        print(f"{load.checked.contracts} contracts and {load.checked.checks} checks passed")
     return DONE
 
 
 def run_grade(options: argparse.Namespace) -> int:
     result = grade(options.database, options.deliveries)
-    print("\n".join(describe(result)))
+    print("\n".join(describe_grade(result)))
     return DONE if result.is_perfect else FAILED
 
 
-def describe(result: Grade) -> list[str]:
-    amounts = result.amounts
-    return [
-        *aligned(
-            ("", "expected", "loaded", "missing", "extra", "different"),
-            [
-                (f"{r.part} {kind}", r.expected, r.loaded, r.missing, r.extra, r.different)
-                for kind, rows in (
-                    ("lines", result.sales),
-                    ("versions", result.versions),
-                    ("targets", result.targets),
-                )
-                for r in rows
-            ],
-        ),
-        "",
-        *aligned(
-            ("amount", "total", "difference", ""),
-            [
-                ("sold", amounts.sold, "", ""),
-                (
-                    "every delivered line",
-                    amounts.delivered,
-                    amounts.delivered_difference,
-                    share(amounts.delivered_difference, amounts.sold),
-                ),
-                (
-                    "warehouse",
-                    amounts.loaded,
-                    amounts.loaded_difference,
-                    share(amounts.loaded_difference, amounts.sold),
-                ),
-            ],
-        ),
-        "",
-        *aligned(
-            ("defects", "planted", "recognized", "missed", "invented"),
-            [(d.defect, d.planted, d.recognized, d.missed, d.invented) for d in result.defects],
-        ),
-    ]
-
-
-def share(part: Decimal, whole: Decimal) -> str:
-    return f"{part / whole:+.2%}"
-
-
-def aligned(header: Sequence[str], rows: Sequence[Sequence[object]]) -> list[str]:
-    table = [header, *([written(cell) for cell in row] for row in rows)]
-    widths = [max(len(row[column]) for row in table) for column in range(len(header))]
-    return [
-        "  ".join(
-            cell.ljust(width) if column == 0 else cell.rjust(width)
-            for column, (cell, width) in enumerate(zip(row, widths, strict=True))
-        ).rstrip()
-        for row in table
-    ]
-
-
-def written(value: object) -> str:
-    return f"{value:,}" if isinstance(value, int | Decimal) else str(value)
+def run_reconcile(options: argparse.Namespace) -> int:
+    result = reconcile(options.database)
+    print("\n".join(describe_reconciliation(result)))
+    for problem in result.problems:
+        print(problem, file=sys.stderr)
+    return FAILED if result.problems else DONE

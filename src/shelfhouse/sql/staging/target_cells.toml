@@ -1,0 +1,25 @@
+about = "Each target in each sheet, one for a rep and a month, and whether it can be used."
+key = ["file", "rep_code", "month"]
+
+[columns]
+month = "Month of the target, by its first day."
+sent_on = "Day on which the sheet was sent, from the name of the file."
+written = "The target as it was in the sheet."
+was_in_thousands = "The target was written in thousands, and the total of the month proves it."
+
+[columns.rep_code]
+about = "Code of the rep."
+references = "core.dim_rep.rep_key"
+
+[columns.amount]
+about = "The target, repaired if it was in thousands."
+may_be_empty = "It could not be read."
+
+[columns.outcome]
+about = "If the target can be used. One that was sent after the end of its month is `too_late`."
+values = ["target", "too_late", "rejected"]
+
+[columns.rejected_for]
+about = "Why the target was refused."
+values = ["unreadable_amounts", "wrong_total"]
+empty_when = "outcome <> 'rejected'"

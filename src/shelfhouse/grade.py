@@ -15,10 +15,6 @@ class MissingKeyError(Exception):
     pass
 
 
-class MissingWarehouseError(Exception):
-    pass
-
-
 @dataclass(frozen=True, slots=True)
 class RowsGrade:
     part: str
@@ -76,8 +72,6 @@ def grade(database: Path, deliveries: Path) -> Grade:
     for table in KEY_TABLES:
         if not (key / f"{table}.csv").is_file():
             raise MissingKeyError(f"there is no answer key in {key}")
-    if not database.is_file():
-        raise MissingWarehouseError(f"there is no warehouse in {database}")
     with open_warehouse(database, read_only=True) as connection:
         connection.execute("set variable key = $1", [key.as_posix()])
         connection.execute("create schema key")

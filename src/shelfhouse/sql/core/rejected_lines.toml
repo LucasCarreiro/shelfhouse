@@ -1,0 +1,26 @@
+about = "Each line or target that was refused, because nothing in the files proves its values."
+key = ["channel", "file", "row_number", "document", "line"]
+
+[columns]
+row_number = "Number of the line in the file."
+load_unit = "Store and day, number of the order or target sheet."
+
+[columns.channel]
+about = "Where it came from."
+values = ["till", "order", "target"]
+
+[columns.document]
+about = "Receipt, number of the order, or rep and month of the target."
+may_be_empty = "The app did not send the number of the order."
+
+[columns.line]
+about = "Number of the line in the document."
+may_be_empty = "It could not be read, or it is a target."
+
+[columns.rejected_for]
+about = "Why it was refused."
+values = ["conflicting_copies", "unreadable_amounts", "unreadable_receipt", "wrong_total", "missing_product", "missing_number", "unknown_status", "missing_date"]
+
+[columns.written]
+about = "What was in the file."
+may_be_empty = "It is an order, and the event is in `raw.order_events`, or a target without an amount."

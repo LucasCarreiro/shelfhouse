@@ -1,0 +1,19 @@
+about = "Each till file, and whether it is the one that counts for its store and day."
+key = ["file"]
+
+[columns]
+load_unit = "Store and day of the file."
+store_code = "Store, from the name of the file."
+business_date = "Day of the sales, from the name of the file."
+delivery = "1 in the first file of a store and day, 2 when it was sent again, and so on."
+lines_received = "Lines in the file, without the training receipts. Copies of a line count once."
+is_complete = "The last row is there, and the file has the number of lines it says."
+is_current = "This is the file that counts: the last complete one of the store and day, or the last one if none is complete."
+
+[columns.lines_announced]
+about = "Number of lines in the last row."
+may_be_empty = "The file ends before the last row."
+
+[columns.total_announced]
+about = "Sum of the day in the last row."
+may_be_empty = "The file ends before the last row, or inside it."

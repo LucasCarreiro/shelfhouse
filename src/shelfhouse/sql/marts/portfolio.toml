@@ -1,0 +1,5 @@
+about = "Each active customer of each rep on the last day of each month."
+key = ["month", "customer_code"]
+
+[columns]
+rep_key = { references = "core.dim_rep.rep_key" }
