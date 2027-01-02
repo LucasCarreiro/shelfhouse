@@ -51,7 +51,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - run: pip install . duckdb-cli
+      - run: pip install . 'duckdb-cli~=2.0.1'
       - run: shelfhouse generate
       - run: shelfhouse build --until 2025-06-30
       - run: shelfhouse build

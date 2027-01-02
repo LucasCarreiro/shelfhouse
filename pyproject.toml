@@ -10,7 +10,7 @@ license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Lucas Carreiro" }]
 requires-python = ">=3.11"
-dependencies = ["duckdb>=2.0.1,<3"]
+dependencies = ["duckdb~=2.0.1"]
 dynamic = ["version"]
 classifiers = [
     "Environment :: Console",

@@ -10,7 +10,14 @@ from pathlib import Path
 
 PAGES = ("README.md", "docs/marts.md", "docs/deliveries.md", "docs/design.md")
 KEPT_VARIABLES = ("PATH", "LD_LIBRARY_PATH")
-REPEATABLE = (("duckdb",), ("shelfhouse", "grade"), ("python", "scripts/who_stopped.py"))
+REPEATABLE = (
+    ("duckdb",),
+    ("shelfhouse", "grade"),
+    ("shelfhouse", "reconcile"),
+    ("shelfhouse", "trace"),
+    ("python", "scripts/check_lineage.py"),
+    ("python", "scripts/who_stopped.py"),
+)
 
 
 def main() -> int:

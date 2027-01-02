@@ -14,6 +14,7 @@ shelfhouse makes that question answerable. The deliveries are synthetic, so the 
 | [Contoso Data Generator](https://docs.sqlbi.com/contoso-data-generator/) | Orders of any size for the Contoso model, used in Power BI demonstrations | Made to have a finished model with a lot of rows |
 | [TPC-DI](https://www.tpc.org/tpcdi/) | A benchmark for data integration, with source files, a warehouse and an automated audit | The closest idea. It measures speed, on a specification of its own, and its audit runs queries over the result. Here each line has a known answer |
 | [OpenRetailScience](https://pypi.org/project/openretailscience/) | A Python library with RFM, cohorts and other analyses for retail, over a table of transactions | It starts where the transactions are right. Most of the work here is getting to that table, and keeping what each customer was on each day |
+| [dbt](https://docs.getdbt.com/docs/explore/column-level-lineage) and [DuckLineage](https://www.duckdb.org/community_extensions/extensions/duck_lineage) | Lineage of each column, from the project or from the queries that DuckDB runs | The lineage of dbt follows what is selected and leaves out joins and filters. DuckLineage sends events to another system. Here it is a command, and it is tested by changing the data |
 
 ## Decisions
 
@@ -95,13 +96,43 @@ A window that loads the last few days again needs someone to choose how many day
 
 **31. The marts are calculated twice.** The grade proves that the tables below them are right, and says nothing about the marts. Running the same SQL over the answer key would repeat the same mistake on both sides. So [tests/reference.py](../tests/reference.py) has the definitions again in plain Python, with loops, from the files of the key, and the tests compare every row of 14 months, the first and the last of them incomplete. It is slow and nobody would use it for a report, and that is fine for a reference.
 
-**32. Nothing is missing from the answers.** A rep without orders, a product without sales and a month without buyers are rows with zero. An inner join would leave them out, and they are often the reason for the question. Before each commit, a check compares the sums of three of the marts with the sales.
+**32. Nothing is missing from the answers.** A rep without orders, a product without sales and a month without buyers are rows with zero. An inner join would leave them out, and they are often the reason for the question.
+
+### Contracts
+
+**33. The contract is next to the query.** Each `.sql` has a `.toml` with what a row is, the key, and what each column means and can have. dbt does this in YAML. Here a column is never empty unless the contract says when, so a forgotten column is checked instead of ignored. A word that the program does not know is an error, because a rule with a typing mistake would never be checked.
+
+**34. Empty has a condition.** `sold_at` can be empty. With only that, the time of every sale could disappear and nothing would fail. The contract says `empty_when = "list_contains(flags, 'wrong_clock')"`, and the check goes in both directions: empty without the flag is wrong, and so is a time with the flag. Where no condition is exact, as in `staging`, the contract has the reason in words.
+
+**35. A query, and not a constraint.** DuckDB has `primary key` and `not null`. Writing the sales with a primary key takes 0.94 seconds instead of 0.41, in every full load, and the query that looks for repeated keys takes 0.06. A constraint also stops at the first wrong row, and one row is rarely enough to understand what happened. All the rules of a table are counted in one scan, and the rows are only read again when a rule is broken.
+
+**36. A contract is an input.** If a contract or a check changes, the next `build` runs it over everything that is loaded. Otherwise an old mistake would appear on the day of the next file, and the file would get the blame.
+
+### Audit
+
+**37. The audit reads what was written.** In the first version, the audit was calculated with the other tables, in memory, before the old rows were replaced. All the totals agreed, and a mistake in the replacement would have passed. Now it runs inside the transaction, over the tables of the warehouse, and a test loses a sale at that point to see the load stop.
+
+**38. By file, and not in total.** Two mistakes in different files can cancel each other in a sum. The check compares lines and amounts in each of the 6,051 files with sales or targets, and the report only adds them up.
+
+**39. A difference needs an explanation.** 141 files do not give the sum that the till wrote. In all of them a line was rejected, and the audit says so in the column `explanation`. A difference without one stops the load. The difference stays in the report, because 16,788.97 is the price of refusing to guess.
+
+### Lineage
+
+**40. DuckDB reads the SQL.** The usual way is to parse the query and resolve the names again, as [SQLGlot](https://github.com/tobymao/sqlglot) does for many databases. These queries have `* exclude`, `union all by name`, `unpivot`, macros and lambdas, and a second reader would have to agree with DuckDB about all of them. `json_serialize_plan` gives the plan after DuckDB has resolved everything, and each column is a position in the columns of the step below. So the reader runs the plan with sets of names in the place of values. There are 15 kinds of steps, and an unknown one is an error, not a gap.
+
+The [documentation](https://duckdb.org/docs/2.0/data/json/sql_to_and_from_json) does not promise that this format stays the same. So the version of DuckDB is fixed to 2.0, and only `trace` and `dictionary` need the plan. A load does not.
+
+**41. Values and rows are two kinds of link.** `sold` comes from `total`. It also depends on `rep_key`, which decides which sales are added. Putting both in one list would say that almost everything depends on almost everything, and leaving the second out, as dbt does, would hide a filter that changes the result. `trace` shows them apart.
+
+**42. The data tests the lineage.** A lineage with a missing link looks as good as a complete one. [scripts/check_lineage.py](../scripts/check_lineage.py) shuffles one column of one table, runs the queries that read it, and compares the results. Then it does the same with the column empty. If a column changes and the lineage has no link for it, the lineage is wrong. In 1,750 queries that did not happen. 503 of the 548 links were also seen in the data. The other 45 are about cases that this small chain does not have, such as rejected orders, or do not show when they are shuffled.
+
+**43. A copy has the meaning of the original.** 91 of the 329 columns are copies of something that already has a description, so they do not have another. dbt does the same. A test fails if a description is written where it would be inherited. Reading the pages was useful too: `customer_code` had inherited "Customer or product" from the table with the history of both, and was corrected.
 
 ### Generating
 
-**33. A random stream for each thing.** The sales of store S01 on 4 March come from a generator seeded with exactly that: the seed, the store and the day. Adding a month to the period does not change the files already delivered, and planting more defects does not change what was sold. One stream for the whole program would be simpler, and any change would shuffle everything after it.
+**44. A random stream for each thing.** The sales of store S01 on 4 March come from a generator seeded with exactly that: the seed, the store and the day. Adding a month to the period does not change the files already delivered, and planting more defects does not change what was sold. One stream for the whole program would be simpler, and any change would shuffle everything after it.
 
-**34. The same bytes everywhere.** Amounts are integers in cents, and the random choices only use `random()`, sums and products, because functions such as `log` can differ in the last digit between systems. A test compares the hash of fifty days of files.
+**45. The same bytes everywhere.** Amounts are integers in cents, and the random choices only use `random()`, sums and products, because functions such as `log` can differ in the last digit between systems. A test compares the hash of fifty days of files.
 
 ## What the key found
 
@@ -111,7 +142,11 @@ In DuckDB, `/` gives a floating-point number, even between decimals. For a price
 
 Without the key those lines would have stayed among the rejected ones, with the reason `wrong_total`, and that would have looked right.
 
+## What the contracts found
+
+`core.dim_customer` did not check that the rep of a customer exists. `rep_coverage` joins the customers with the reps, so a customer of an unknown rep would have disappeared from the report. Each row would still have been right. Writing `references` for that column was enough to see it, and now such a register stops the load.
+
 ## Next
 
-- The same reconciliation between all the layers, in one place, with a report.
-- A dictionary of the data and the lineage of each column, generated from the queries.
+- A report for the browser, with the charts of the five answers.
+- The time of each query, and which ones can be faster.

@@ -4,7 +4,7 @@
 
 shelfhouse is a retail data warehouse in SQL, on DuckDB. It loads the daily files of an invented chain of kitchen and household stores (exports of the tills, orders sent by the sales reps, the registers of the ERP and the sheets with the sales targets) into a star schema, with the history of customers and prices. On top of it, five tables answer the questions of a sales team: target against result, coverage of customers, ABC curve, RFM and cohorts.
 
-The files are as messy as real ones, and the program that writes them also writes an answer key: every line that was really sold, every version of a customer or a price, every target, and every defect that was planted. So the warehouse can be graded, line by line and to the cent.
+The files are as messy as real ones, and the program that writes them also writes an answer key: every line that was really sold, every version of a customer or a price, every target, and every defect that was planted. So the warehouse can be graded, line by line and to the cent. Any number in it can be followed down to the files, and any line of the files can be found in the warehouse or in the list of what was left out.
 
 ```console
 $ shelfhouse grade
@@ -57,7 +57,7 @@ shelfhouse build
 shelfhouse grade
 ```
 
-`generate` writes two years of deliveries (9,038 files, 102 MB with the key) in the folder `deliveries`, and `build` loads them into `shelfhouse.duckdb`. On a 2.80 GHz machine with two cores the first takes 13 seconds and the second 9. `--seed`, `--start` and `--end` make another chain or another period.
+`generate` writes two years of deliveries (9,038 files, 102 MB with the key) in the folder `deliveries`, and `build` loads them into `shelfhouse.duckdb`. On a 2.30 GHz machine with two cores the first takes 9 seconds and the second 8. `--seed`, `--start` and `--end` make another chain or another period.
 
 Any DuckDB client can read the result, such as the one from `pip install duckdb-cli`.
 
@@ -131,7 +131,7 @@ A report made from the register of today would take 400,748.99 away from Fábio 
 $ shelfhouse build --until 2025-12-30
 ...
 9,025 files loaded, 19,619 units replaced
-14 checks passed
+38 contracts and 9 checks passed
 $ shelfhouse build
 ...
 staging.order_lines            563 rows   0.01 s
@@ -140,20 +140,21 @@ core.rejected_lines              0 rows   0.00 s
 core.fct_sales                 856 rows   0.01 s
 ...
 marts.customer_segments      5,465 rows   0.03 s
-marts.rep_coverage             192 rows   0.01 s
+audit.movements             15,082 rows   0.11 s
+audit.totals                 5,418 rows   0.01 s
 13 files loaded, 81 units replaced
-14 checks passed
+38 contracts and 9 checks passed
 $ shelfhouse build
 nothing new
 ```
 
-The last day takes 1.7 seconds, and loading everything takes 9.
+The last day takes 1.7 seconds, and loading everything takes 8.
 
 A day is not as simple as adding its rows. Orders arrive up to six days late or are cancelled after the invoice, a cut file is sent again, a customer is registered days after the first purchase. [scripts/day_by_day.py](scripts/day_by_day.py) loads the two years one day at a time:
 
 ```console
 $ python scripts/day_by_day.py deliveries
-730 loads, half of them in less than 1.02 s
+730 loads, half of them in less than 1.21 s
 278 loads changed older days, up to 10 days back
 adding only the rows of each day: -699 lines, -532,962.43
 the tables are equal to the ones of a single load
@@ -165,6 +166,93 @@ So the thing that is replaced is not a day. It is a **unit**: the files of one s
 - The queries are the same in both cases. None of them knows whether it is reading two years or one file.
 - A file is known by its name and its content, so loading twice does nothing, and a corrected file replaces what the old one brought. Loaded files can leave the folder.
 - When a rule changes, the next `build` applies it to everything, from the rows already stored. The files can be gone.
+
+## Nothing gets lost
+
+`reconcile` follows the lines and the money from the files to the answers:
+
+```console
+$ shelfhouse reconcile
+tills       files    lines         amount
+delivered   5,370  397,040  52,131,068.90
+superseded     74   -3,863    -495,338.50
+training      627   -1,548    -201,573.65
+repeated    1,065   -1,213    -167,646.52
+rejected      141     -211     -24,891.20
+loaded      5,296  390,205  51,241,619.03
+
+orders      files    lines          amount
+delivered     668  132,372   85,121,681.19
+superseded    601  -67,365  -43,334,967.23
+cancelled     330   -3,183   -2,033,200.23
+repeated      292   -2,084   -1,253,142.06
+open            5     -528     -349,405.80
+loaded        575   59,212   38,150,965.87
+
+targets    files  lines          amount
+delivered     13    312   60,597,747.50
+too_late       5    -64  -11,003,000.00
+replaced       5    -56  -12,123,500.00
+repaired       2      0    1,246,252.50
+loaded        13    192   38,717,500.00
+
+totals                            parts        expected           found  difference    explained by
+sum of the day in the till files  5,296   51,258,408.00   51,241,619.03  -16,788.97  rejected lines
+bought in customer_purchases         24   40,935,730.01   40,935,730.01        0.00
+customers in customer_segments       24        5,465.00        5,465.00        0.00
+customers in rep_coverage            24        5,465.00        5,465.00        0.00
+customers in the last register        1          338.00          338.00        0.00
+products in the last register         1          107.00          107.00        0.00
+sold in product_classes              24  777,547,122.08  777,547,122.08        0.00
+sold in rep_results                  24   38,150,965.87   38,150,965.87        0.00
+```
+
+A line that was delivered is in the sales, or in one of the rows with a minus sign. The build compares this for each file and stops if a line is missing.
+
+Each till file ends with the sum of the day, as the till calculated it. The warehouse has 16,788.97 less than those sums, in 141 files with rejected lines. `grade` finds the same number with the answer key, and `reconcile` does not open it, so this part would work with real files.
+
+## Where a number comes from
+
+```console
+$ shelfhouse trace marts.rep_results.sold
+comes from
+  core.fct_sales.total
+    staging.order_lines.total, copied
+      staging.order_events.lines
+        raw.order_events.event, in orders/*.jsonl
+    staging.till_lines.total, copied
+      raw.till_rows.total, in tills/*/*.csv
+its rows are chosen by
+  core.dim_rep.rep_key
+  core.fct_sales.rep_key
+  core.fct_sales.sold_on
+  core.fct_targets.month
+  core.fct_targets.rep_key
+  marts.months.month
+goes to
+  audit.totals: found
+```
+
+With a column of a file, such as `raw.customers.rep`, it shows everything that would change with it.
+
+The lineage is not written by hand. DuckDB plans each query with every star, macro and step resolved, and [lineage.py](src/shelfhouse/lineage.py) reads that plan. To know if it is right, [a script](scripts/check_lineage.py) changes the data of one column at a time and looks at what changes after it:
+
+```console
+$ python scripts/check_lineage.py
+1,750 queries, each with one column changed below it
+0 columns changed without a link
+503 of 548 links seen
+```
+
+The [data dictionary](docs/dictionary/README.md) describes the 38 tables and 329 columns. It is written by `shelfhouse dictionary`, from the queries and from a contract next to each of them:
+
+```toml
+[columns.sold_at]
+about = "Day and time of the sale."
+empty_when = "list_contains(flags, 'wrong_clock')"
+```
+
+`about` goes to the dictionary. The second line goes there too, and it is also a rule: in every load, the time has to be empty when the clock of the till was wrong, and only then. There are 345 rules in all.
 
 ## How a line gets into the sales
 
@@ -197,7 +285,8 @@ flowchart LR
     raw[raw<br>every line, as text] --> staging[staging<br>typed, repaired,<br>one outcome for each line]
     staging --> core[core<br>2 facts<br>and 5 dimensions]
     core --> marts[marts<br>5 answers]
-    marts --> checks{14 checks}
+    marts --> audit[audit<br>every line and total,<br>compared]
+    audit --> checks{38 contracts<br>and 9 checks}
     checks -->|all pass| commit[(shelfhouse.duckdb)]
     checks -->|one fails| rollback[previous version stays]
     key[Answer key] --> grade
@@ -218,7 +307,7 @@ flowchart LR
 - Every sale has a row in every dimension. A walk-in customer, a product that nobody registered and a sale without a rep have rows of their own, so an inner join never loses money.
 - Each table is one `SELECT` in [src/shelfhouse/sql](src/shelfhouse/sql). The build finds the order by asking DuckDB which tables a query reads.
 - No line disappears. Each delivered line has one outcome in `staging`: `sale`, `repeated`, `superseded`, `training`, `rejected`, and for the orders also `open` and `cancelled`.
-- A load is one transaction. If a check finds a row out of place, the database stays as it was.
+- A load is one transaction. If a contract or a check finds a row out of place, the database stays as it was.
 - The build never opens the answer key.
 
 [docs/design.md](docs/design.md) explains the decisions and the alternatives.
@@ -227,9 +316,12 @@ flowchart LR
 
 - The key only has the defects I thought of. A perfect grade says that those are handled, and nothing about others.
 - The registers show one state for each night. A customer that changes twice between two registers has only the second change in the history.
-- The checks, `core.findings` and the marts read the whole warehouse in every load, so a load gets slower as the history grows.
+- The checks, `core.findings`, the marts and the audit read the whole warehouse in every load, so a load gets slower as the history grows.
+- `customer_cohorts` is not in the reconciliation, because it leaves old customers out on purpose. Only the tests compare it.
+- The plan that the lineage reads is internal to DuckDB, so this version only accepts DuckDB 2.0. `build` does not use it.
 - Stock is not in the deliveries yet.
 - The customers of this chain stop buying from one day to the next. Real ones also slow down, and no rule here looks for that.
+- An order, a target or a customer with a rep that is in no complete register stops the load until that register arrives.
 - A line in the order files that is not JSON, or a file that is not UTF-8, stops the build with the error of DuckDB.
 
 ## Development
@@ -242,6 +334,8 @@ mypy
 sqlfluff lint src
 ```
 
-With the two years built in this folder and `duckdb-cli` installed, `python scripts/check_documentation.py` runs the queries of these pages and compares the results with what is written. The CI does it in every push.
+After a change in a query or a contract, `shelfhouse build` and `shelfhouse dictionary` write the pages in `docs/dictionary` again. The tests fail if they are out of date.
+
+With the two years built in this folder and `duckdb-cli` installed, `python scripts/check_documentation.py` runs the commands of these pages and compares the results with what is written. The CI does it in every push.
 
 MIT license.
