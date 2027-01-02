@@ -37,6 +37,7 @@ def test_generate_build_and_grade(tmp_path: Path, zone: str) -> None:
     assert "customer versions" in graded
     assert "repeated_line" in graded
     assert "sold in rep_results" in shelfhouse(tmp_path, "reconcile", zone=zone)
+    assert "in orders/*.jsonl" in shelfhouse(tmp_path, "trace", "marts.rep_results.sold", zone=zone)
 
 
 def test_a_failed_check_has_its_own_status(
@@ -62,7 +63,7 @@ def test_totals_that_do_not_agree_have_the_same_status(
     assert printed.err.startswith("totals_agree: 1 row\n")
 
 
-@pytest.mark.parametrize("arguments", [["reconcile"]])
+@pytest.mark.parametrize("arguments", [["reconcile"], ["trace", "core.fct_sales.total"]])
 def test_a_warehouse_of_other_queries_has_to_be_built_again(
     deliveries: HandmadeDeliveries, capsys: pytest.CaptureFixture[str], arguments: list[str]
 ) -> None:

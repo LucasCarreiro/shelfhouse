@@ -14,6 +14,7 @@ from shelfhouse.grade import MissingKeyError, grade
 from shelfhouse.models import BrokenModelError
 from shelfhouse.reconciliation import reconcile
 from shelfhouse.reports import describe_grade, describe_reconciliation
+from shelfhouse.tracing import UnknownColumnError, trace
 from shelfhouse.warehouse import (
     NOTHING_NEW,
     LostFilesError,
@@ -45,6 +46,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
         MissingWarehouseError,
         OSError,
         OutdatedWarehouseError,
+        UnknownColumnError,
         ValueError,
         duckdb.Error,
     ) as problem:
@@ -88,6 +90,11 @@ def parser() -> argparse.ArgumentParser:
     )
     add_database(reconciling)
     reconciling.set_defaults(run=run_reconcile)
+
+    tracing = commands.add_parser("trace", help="show where a column comes from and where it goes")
+    tracing.add_argument("column", help="such as marts.rep_results.sold")
+    add_database(tracing)
+    tracing.set_defaults(run=run_trace)
     return root
 
 
@@ -140,3 +147,8 @@ def run_reconcile(options: argparse.Namespace) -> int:
     for problem in result.problems:
         print(problem, file=sys.stderr)
     return FAILED if result.problems else DONE
+
+
+def run_trace(options: argparse.Namespace) -> int:
+    print("\n".join(trace(options.database, options.column)))
+    return DONE
